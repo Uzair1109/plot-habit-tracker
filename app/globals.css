@@ -1,0 +1,31 @@
+@import 'tailwindcss';
+
+:root {
+  --canvas: #F9F9F7;
+  --surface: #FFFFFF;
+  --border: #E5E5E0;
+  --ink: #1A1A1A;
+  --muted: #6B6B66;
+  --sage: #4A6741;
+  --red: #D94F4F;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--canvas); }
+body { margin: 0; background: var(--canvas); color: var(--ink); font-family: Arial, Helvetica, sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+::selection { background: #DCE5D8; }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+.panel { background: var(--surface); border: 1px solid var(--border); }
+.field { width: 100%; border: 1px solid var(--border); background: #fff; color: var(--ink); padding: 11px 12px; outline: none; transition: border-color 150ms ease; }
+.field:focus { border-color: var(--sage); }
+.btn-primary { background: var(--sage); color: white; border: 1px solid var(--sage); padding: 10px 15px; transition: background 150ms ease, border-color 150ms ease; }
+.btn-primary:hover { background: #3D5836; border-color: #3D5836; }
+.btn-secondary { background: white; border: 1px solid var(--border); padding: 9px 13px; transition: border-color 150ms ease, background 150ms ease; }
+.btn-secondary:hover { border-color: #B8B8AF; background: #FCFCFB; }
+.btn-danger { color: var(--red); border: 1px solid transparent; padding: 7px 9px; transition: background 150ms ease; }
+.btn-danger:hover { background: #FFF4F3; }
+.skeleton { background: #F0F0EC; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
