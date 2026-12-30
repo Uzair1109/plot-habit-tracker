@@ -413,4 +413,167 @@ export default function DashboardPage() {
                 <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone-500">
                   Habits
                 </span>
-                <span className="text-[11px
+                <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone-500">
+                  {completedTodayCount} / {habits.length} done
+                </span>
+              </div>
+
+              {habitStats.length === 0 ? (
+                <p className="px-5 py-8 text-center text-sm text-stone-500">
+                  No habits yet. Add one below to start your garden.
+                </p>
+              ) : (
+                <ul className="divide-y divide-stone-100">
+                  {habitStats.map((h) => (
+                    <li
+                      key={h.id}
+                      className="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-[#faf9f6]"
+                    >
+                      <div className="min-w-0">
+                        <p
+                          className={`text-sm font-medium transition-colors ${
+                            h.completedToday
+                              ? "text-stone-400 line-through"
+                              : "text-stone-900"
+                          }`}
+                        >
+                          {h.title}
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          {h.currentStreak} day streak · best {h.bestStreak}d
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
+                        {h.missedYesterday && availablePasses > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleSpendRestPass(h.id)}
+                            className="rounded-md border border-stone-300 px-2.5 py-1 text-[11px] text-stone-700 hover:bg-stone-100"
+                          >
+                            Freeze yesterday
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteHabit(h.id)}
+                          className="text-[11px] text-stone-400 hover:text-red-600"
+                        >
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleHabit(h.id)}
+                          aria-label={`Toggle ${h.title}`}
+                          className={`h-6 w-6 rounded-full border transition-all duration-200 ${
+                            h.completedToday
+                              ? "scale-95 border-[#3f5f3b] bg-[#3f5f3b]"
+                              : "border-stone-300 bg-white hover:border-stone-500"
+                          }`}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <form
+                onSubmit={handleAddHabit}
+                className="flex gap-2 border-t border-stone-100 bg-[#faf9f6] px-5 py-3.5"
+              >
+                <input
+                  type="text"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="Plant a new habit..."
+                  className="flex-1 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-[#faf9f6] transition-colors hover:bg-stone-800"
+                >
+                  Add habit
+                </button>
+              </form>
+            </section>
+          </div>
+        )}
+
+        {activeTab === "garden" && (
+          <div className="animate-plot-in space-y-4">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-stone-500">
+                Living Canvas
+              </p>
+              <h1 className="mt-1 text-2xl font-medium tracking-tight">
+                Your koi pond.
+              </h1>
+            </div>
+            <KoiPondScene
+              habits={habitStats.map((h) => ({
+                id: h.id,
+                title: h.title,
+                completedToday: h.completedToday,
+                currentStreak: h.currentStreak,
+                plantType: h.plant_type,
+              }))}
+              onToggleHabit={handleToggleHabit}
+              pending={{}}
+            />
+          </div>
+        )}
+
+        {activeTab === "planner" && (
+          <PlannerView
+            events={events}
+            todayStr={todayStr}
+            onAddEvent={handleAddEvent}
+            onToggleComplete={handleToggleEventComplete}
+            onToggleHighlight={handleToggleEventHighlight}
+            onDeleteEvent={handleDeleteEvent}
+          />
+        )}
+
+        {activeTab === "insights" && (
+          <div className="animate-plot-in space-y-6">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-stone-500">
+                Review & Patterns
+              </p>
+              <h1 className="mt-1 text-2xl font-medium tracking-tight">
+                Consistency over time.
+              </h1>
+            </div>
+
+            <DailyCheckIn
+              waterGlasses={waterGlasses}
+              mood={mood}
+              reflectionNote={reflectionNote}
+              weeklyRate={weeklyRate}
+              longestStreak={longestStreak}
+              bestHabitTitle={bestHabitTitle}
+              saving={savingCheckIn}
+              onUpdateWater={(next) => {
+                setWaterGlasses(next);
+                upsertCheckIn({ water_glasses: next });
+              }}
+              onUpdateMood={(next) => {
+                setMood(next);
+                upsertCheckIn({ mood: next });
+              }}
+              onChangeReflection={setReflectionNote}
+              onSaveReflection={() =>
+                upsertCheckIn({ reflection_note: reflectionNote })
+              }
+            />
+
+            <YearHeatmap
+              completedDatesCount={completedDatesCount}
+              totalHabits={habits.length}
+            />
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
