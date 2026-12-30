@@ -1,6 +1,5 @@
 import ThemeToggle from "@/components/ThemeToggle";
 import type { Metadata } from 'next';
-import ThemeToggle from "@/components/ThemeToggle";
 import './globals.css';
 
 export const metadata: Metadata = {
