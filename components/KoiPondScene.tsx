@@ -1,253 +1,1061 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from "react";
 
-type TimeMode = 'morning' | 'day' | 'sunset' | 'night';
-export type PondHabit = {
+export type TimeOfDay = "morning" | "day" | "sunset" | "night";
+
+export interface PondHabit {
   id: string;
   title: string;
-  current_streak: number;
-  growth_stage: number;
-  completed: boolean;
-};
+  completedToday: boolean;
+  currentStreak: number;
+  plantType?: string;
+}
 
-type KoiPondSceneProps = {
+interface KoiPondSceneProps {
   habits: PondHabit[];
   onToggleHabit: (habitId: string) => void;
-  pending?: Record<string, boolean>;
+  pending: Record<string, boolean>;
+}
+
+interface SpineNode {
+  x: number;
+  y: number;
+}
+
+interface KoiEntity {
+  id: number;
+  x: number;
+  y: number;
+  angle: number;
+  speed: number;
+  baseSpeed: number;
+  targetAngle: number;
+  turnTimer: number;
+  phase: number;
+  scale: number;
+  bodyColor: string;
+  spotColor: string;
+  finColor: string;
+  segments: SpineNode[];
+}
+
+interface PadLayout {
+  habitId: string;
+  title: string;
+  completedToday: boolean;
+  currentStreak: number;
+  x: number;
+  y: number;
+  radius: number;
+  rotation: number;
+  swayPhase: number;
+  bloomScale: number;
+}
+
+interface Ripple {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  alpha: number;
+  speed: number;
+}
+
+interface PetalParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  rotation: number;
+  vRot: number;
+  alpha: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+interface InstancedPebble {
+  nx: number;
+  ny: number;
+  rx: number;
+  ry: number;
+  rot: number;
+  shade: number;
+}
+
+interface InstancedReed {
+  nx: number;
+  ny: number;
+  height: number;
+  angle: number;
+  phase: number;
+  side: "left" | "right" | "top" | "bottom";
+}
+
+interface InstancedDuckweed {
+  nx: number;
+  ny: number;
+  r: number;
+  alpha: number;
+}
+
+interface InstancedStone {
+  nx: number;
+  ny: number;
+  rx: number;
+  ry: number;
+  rot: number;
+  tone: number;
+}
+
+interface Firefly {
+  nx: number;
+  ny: number;
+  phase: number;
+  speed: number;
+}
+
+interface Palette {
+  bgOuter: string;
+  bgInner: string;
+  caustic: string;
+  fog: string;
+  stoneBase: string;
+  stoneHighlight: string;
+  reedColor: string;
+  lanternGlow: string;
+  textMuted: string;
+  pillBg: string;
+  pillBorder: string;
+  pillText: string;
+  pillActiveBg: string;
+  pillActiveText: string;
+}
+
+const PALETTES: Record<TimeOfDay, Palette> = {
+  morning: {
+    bgOuter: "#2f4e52",
+    bgInner: "#4e7c80",
+    caustic: "rgba(255, 245, 224, 0.14)",
+    fog: "rgba(235, 241, 240, 0.22)",
+    stoneBase: "#5a605d",
+    stoneHighlight: "rgba(255, 248, 232, 0.32)",
+    reedColor: "#466353",
+    lanternGlow: "rgba(255, 220, 150, 0)",
+    textMuted: "#e6eceb",
+    pillBg: "rgba(247, 246, 242, 0.72)",
+    pillBorder: "rgba(255, 255, 255, 0.45)",
+    pillText: "#1f2926",
+    pillActiveBg: "#1f2926",
+    pillActiveText: "#f7f6f2",
+  },
+  day: {
+    bgOuter: "#2c504b",
+    bgInner: "#53857c",
+    caustic: "rgba(240, 252, 248, 0.16)",
+    fog: "rgba(245, 248, 246, 0.12)",
+    stoneBase: "#636863",
+    stoneHighlight: "rgba(255, 255, 255, 0.3)",
+    reedColor: "#45684f",
+    lanternGlow: "rgba(255, 220, 150, 0)",
+    textMuted: "#eaf0ee",
+    pillBg: "rgba(247, 246, 242, 0.78)",
+    pillBorder: "rgba(255, 255, 255, 0.5)",
+    pillText: "#1c2422",
+    pillActiveBg: "#1c2422",
+    pillActiveText: "#f7f6f2",
+  },
+  sunset: {
+    bgOuter: "#263842",
+    bgInner: "#4e646c",
+    caustic: "rgba(245, 186, 134, 0.16)",
+    fog: "rgba(240, 198, 165, 0.18)",
+    stoneBase: "#4f4a48",
+    stoneHighlight: "rgba(255, 204, 153, 0.34)",
+    reedColor: "#3b473d",
+    lanternGlow: "rgba(255, 194, 117, 0.32)",
+    textMuted: "#f2e5d9",
+    pillBg: "rgba(247, 244, 238, 0.76)",
+    pillBorder: "rgba(255, 228, 200, 0.45)",
+    pillText: "#231d19",
+    pillActiveBg: "#231d19",
+    pillActiveText: "#f7f4ee",
+  },
+  night: {
+    bgOuter: "#101b24",
+    bgInner: "#1e373a",
+    caustic: "rgba(130, 178, 176, 0.08)",
+    fog: "rgba(26, 46, 56, 0.22)",
+    stoneBase: "#2b3236",
+    stoneHighlight: "rgba(180, 208, 214, 0.18)",
+    reedColor: "#1d312c",
+    lanternGlow: "rgba(255, 204, 128, 0.55)",
+    textMuted: "#c8d5d6",
+    pillBg: "rgba(24, 34, 40, 0.75)",
+    pillBorder: "rgba(255, 255, 255, 0.16)",
+    pillText: "#e5eceb",
+    pillActiveBg: "#f2efe9",
+    pillActiveText: "#161d20",
+  },
 };
 
-type Point = { x: number; y: number };
-type Ripple = { x: number; y: number; age: number; max: number };
-type Petal = { x: number; y: number; vx: number; vy: number; rotation: number; spin: number; life: number };
-
-type Palette = {
-  water: string; waterLight: string; waterDark: string; edge: string;
-  reflection: string; reflectionSoft: string; pad: string; padLight: string;
-  flower: string; flowerLight: string; glow: string; lantern: string; sky: string;
-};
-
-const palettes: Record<TimeMode, Palette> = {
-  morning: { water: '#789F9A', waterLight: '#A9C4B7', waterDark: '#426F70', edge: '#D5D8C4', reflection: 'rgba(246,224,177,.42)', reflectionSoft: 'rgba(246,224,177,.14)', pad: '#4F755E', padLight: '#77977A', flower: '#E6D8C3', flowerLight: '#F5EBDD', glow: 'rgba(250,224,177,.22)', lantern: '#F6DDAA', sky: '#D8D9C7' },
-  day: { water: '#719C91', waterLight: '#A6C5B4', waterDark: '#426E68', edge: '#D6DCCB', reflection: 'rgba(238,241,218,.25)', reflectionSoft: 'rgba(238,241,218,.10)', pad: '#4C765A', padLight: '#86A17A', flower: '#E7E1D2', flowerLight: '#FAF7EF', glow: 'rgba(226,236,208,.12)', lantern: '#F5DDA9', sky: '#D9E0D2' },
-  sunset: { water: '#486B68', waterLight: '#78918A', waterDark: '#304E55', edge: '#C7B9A1', reflection: 'rgba(235,174,119,.48)', reflectionSoft: 'rgba(235,174,119,.16)', pad: '#496C56', padLight: '#789176', flower: '#E7BFA6', flowerLight: '#F3DCC8', glow: 'rgba(239,177,123,.24)', lantern: '#F5C987', sky: '#D7A887' },
-  night: { water: '#263F4D', waterLight: '#45666A', waterDark: '#172D3B', edge: '#68766D', reflection: 'rgba(174,194,177,.22)', reflectionSoft: 'rgba(174,194,177,.08)', pad: '#385B4D', padLight: '#668270', flower: '#B9C5B8', flowerLight: '#E0E5D8', glow: 'rgba(169,201,179,.16)', lantern: '#E5C88F', sky: '#344653' },
-};
-
-const modes: TimeMode[] = ['morning', 'day', 'sunset', 'night'];
-const modeLabel: Record<TimeMode, string> = { morning: 'Morning', day: 'Day', sunset: 'Sunset', night: 'Night' };
-
-function localTimeMode(): TimeMode {
+function detectTimeOfDay(): TimeOfDay {
   const hour = new Date().getHours();
-  if (hour >= 5 && hour < 10) return 'morning';
-  if (hour >= 10 && hour < 16) return 'day';
-  if (hour >= 16 && hour < 20) return 'sunset';
-  return 'night';
+  if (hour >= 5 && hour < 10) return "morning";
+  if (hour >= 10 && hour < 17) return "day";
+  if (hour >= 17 && hour < 20) return "sunset";
+  return "night";
 }
 
-function hash(value: string) {
-  let h = 2166136261;
-  for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 16777619);
-  return (h >>> 0) / 4294967295;
+function seededRandom(seed: number): () => number {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
 }
 
-function padPositions(habits: PondHabit[], width: number, height: number) {
-  const usable = Math.max(1, habits.length);
-  return habits.map((habit, index) => {
-    const columns = Math.min(5, Math.max(1, Math.ceil(Math.sqrt(usable * 1.5))));
-    const rows = Math.ceil(usable / columns);
-    const col = index % columns;
-    const row = Math.floor(index / columns);
-    const cellW = width / (columns + 1);
-    const cellH = height / (rows + 1.15);
-    const jitterX = (hash(habit.id) - .5) * cellW * .28;
-    const jitterY = (hash(`${habit.id}-y`) - .5) * cellH * .24;
-    return { habit, x: cellW * (col + 1) + jitterX, y: cellH * (row + 1) + jitterY + height * .10, radius: Math.max(24, Math.min(39, cellW * .25)) };
+export default function KoiPondScene({
+  habits,
+  onToggleHabit,
+  pending,
+}: KoiPondSceneProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() => detectTimeOfDay());
+  const [hoveredPad, setHoveredPad] = useState<{
+    x: number;
+    y: number;
+    title: string;
+    currentStreak: number;
+    completedToday: boolean;
+  } | null>(null);
+
+  const habitsRef = useRef<PondHabit[]>(habits);
+  const timeOfDayRef = useRef<TimeOfDay>(timeOfDay);
+  const sizeRef = useRef<{ width: number; height: number }>({
+    width: 900,
+    height: 360,
   });
-}
 
-function drawLotus(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, stage: number, palette: Palette, time: number) {
-  const layers = Math.min(4, Math.max(1, stage + 1));
-  const glow = ctx.createRadialGradient(x, y - 5, 2, x, y - 5, radius * 2.2);
-  glow.addColorStop(0, palette.glow); glow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y - 5, radius * 2.2, 0, Math.PI * 2); ctx.fill();
-  for (let layer = layers - 1; layer >= 0; layer--) {
-    const count = 5 + layer * 2;
-    const scale = .44 + layer * .19;
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + layer * .23 + time * .00008;
-      const px = x + Math.cos(angle) * radius * .20 * layer;
-      const py = y - 4 + Math.sin(angle) * radius * .12 * layer;
-      ctx.save(); ctx.translate(px, py); ctx.rotate(angle + Math.PI / 2);
-      ctx.beginPath(); ctx.moveTo(0, radius * .13); ctx.bezierCurveTo(-radius * scale * .62, -radius * .10, -radius * scale * .38, -radius * scale, 0, -radius * scale * 1.10); ctx.bezierCurveTo(radius * scale * .38, -radius * scale, radius * scale * .62, -radius * .10, 0, radius * .13);
-      ctx.fillStyle = layer % 2 ? palette.flowerLight : palette.flower; ctx.fill();
-      ctx.strokeStyle = 'rgba(78,91,76,.20)'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
-    }
-  }
-  ctx.beginPath(); ctx.arc(x, y - 5, Math.max(3, radius * .12), 0, Math.PI * 2); ctx.fillStyle = '#C5A66F'; ctx.fill();
-}
-
-function drawPad(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, palette: Palette, time: number, completed: boolean, stage: number) {
-  const sway = Math.sin(time * .00075 + x * .03) * 2.4;
-  ctx.save(); ctx.translate(x + sway, y);
-  ctx.beginPath(); ctx.ellipse(0, 0, radius * 1.12, radius * .62, -.12, .12, Math.PI * 2 - .12);
-  ctx.lineTo(0, 0); ctx.closePath(); ctx.fillStyle = palette.pad; ctx.fill();
-  ctx.strokeStyle = 'rgba(226,235,213,.35)'; ctx.lineWidth = 1.2; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-radius * .18, radius * .16, -radius * .58, radius * .32); ctx.strokeStyle = palette.padLight; ctx.lineWidth = 1; ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(-radius * .25, -radius * .12, radius * .48, radius * .13, -.35, 0, Math.PI * 2); ctx.fillStyle = 'rgba(209,226,194,.12)'; ctx.fill();
-  if (completed) drawLotus(ctx, 0, -radius * .22, radius * (.47 + Math.min(stage, 3) * .055), stage, palette, time);
-  else {
-    ctx.beginPath(); ctx.moveTo(0, -radius * .12); ctx.quadraticCurveTo(-radius * .06, -radius * .55, radius * .10, -radius * .72); ctx.quadraticCurveTo(radius * .38, -radius * .48, 0, -radius * .12); ctx.fillStyle = palette.padLight; ctx.fill();
-    ctx.beginPath(); ctx.ellipse(radius * .08, -radius * .54, radius * .12, radius * .21, .3, 0, Math.PI * 2); ctx.fillStyle = '#B6B99A'; ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawKoi(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, phase: number, time: number, color: string, reverse: boolean) {
-  const wiggle = Math.sin(time * .0011 + phase) * 5;
-  const direction = reverse ? -1 : 1;
-  ctx.save(); ctx.translate(x, y + Math.sin(time * .00055 + phase) * 7); ctx.scale(direction * scale, scale);
-  ctx.fillStyle = color; ctx.strokeStyle = 'rgba(28,49,48,.34)'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.moveTo(-27, 0); ctx.quadraticCurveTo(-13, -13, 13, -8); ctx.quadraticCurveTo(31, -3, 29, 0); ctx.quadraticCurveTo(22, 12, -7, 9); ctx.quadraticCurveTo(-20, 7, -27, 0); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-24, 0); ctx.quadraticCurveTo(-39, -12 + wiggle, -49, -8 + wiggle); ctx.quadraticCurveTo(-43, 0, -49, 9 + wiggle); ctx.quadraticCurveTo(-35, 12 + wiggle, -24, 0); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(3, -6); ctx.quadraticCurveTo(10, -22, 18, -10); ctx.quadraticCurveTo(11, -4, 3, -6); ctx.fillStyle = 'rgba(255,255,255,.32)'; ctx.fill();
-  ctx.beginPath(); ctx.arc(19, -2, 1.8, 0, Math.PI * 2); ctx.fillStyle = '#263B38'; ctx.fill();
-  ctx.beginPath(); ctx.moveTo(-2, -8); ctx.quadraticCurveTo(7, 0, -1, 8); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.restore();
-}
-
-export default function KoiPondScene({ habits, onToggleHabit, pending = {} }: KoiPondSceneProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const frameRef = useRef<number>(0);
+  const koiRef = useRef<KoiEntity[]>([]);
+  const padsRef = useRef<PadLayout[]>([]);
   const ripplesRef = useRef<Ripple[]>([]);
-  const petalsRef = useRef<Petal[]>([]);
-  const hitTargetsRef = useRef<Array<{ habit: PondHabit; x: number; y: number; radius: number }>>([]);
-  const [previewMode, setPreviewMode] = useState<TimeMode | null>(null);
-  const [clockMode, setClockMode] = useState<TimeMode>(() => localTimeMode());
-  const [hovered, setHovered] = useState<{ habit: PondHabit; x: number; y: number } | null>(null);
-  const mode = previewMode ?? clockMode;
-  const palette = palettes[mode];
-  const completedIds = useMemo(() => new Set(habits.filter(h => h.completed).map(h => h.id)), [habits]);
+  const petalsRef = useRef<PetalParticle[]>([]);
+  const hitStopUntilRef = useRef<number>(0);
+  const hoveredIdRef = useRef<string | null>(null);
 
-  const spawnRipple = useCallback((x: number, y: number) => {
-    ripplesRef.current.push({ x, y, age: 0, max: 72 });
-  }, []);
+  const pebblesRef = useRef<InstancedPebble[]>([]);
+  const reedsRef = useRef<InstancedReed[]>([]);
+  const duckweedRef = useRef<InstancedDuckweed[]>([]);
+  const stonesRef = useRef<InstancedStone[]>([]);
+  const firefliesRef = useRef<Firefly[]>([]);
 
   useEffect(() => {
-    const updateClock = () => setClockMode(localTimeMode());
-    const interval = window.setInterval(updateClock, 60_000);
-    return () => window.clearInterval(interval);
-  }, []);
+    timeOfDayRef.current = timeOfDay;
+  }, [timeOfDay]);
 
+  const computePadLayouts = useCallback(
+    (list: PondHabit[], width: number, height: number): PadLayout[] => {
+      const marginX = Math.max(76, width * 0.12);
+      const marginY = Math.max(62, height * 0.19);
+      const usableW = Math.max(120, width - marginX * 2);
+      const usableH = Math.max(100, height - marginY * 2);
+
+      const placed: PadLayout[] = [];
+      const rand = seededRandom(4219 + list.length * 131);
+
+      list.forEach((habit, idx) => {
+        const radius = 24 + Math.min(habit.currentStreak, 14) * 0.45;
+        let chosenX = width / 2;
+        let chosenY = height / 2;
+
+        // Deterministic golden-angle spread + collision relaxation
+        const ratio = (idx + 0.5) / Math.max(1, list.length);
+        const baseAngle = idx * 2.39996;
+        const ring = 0.25 + 0.65 * Math.sqrt(ratio);
+        chosenX =
+          marginX +
+          usableW * (0.5 + Math.cos(baseAngle) * ring * 0.44 + (rand() - 0.5) * 0.08);
+        chosenY =
+          marginY +
+          usableH * (0.5 + Math.sin(baseAngle) * ring * 0.44 + (rand() - 0.5) * 0.08);
+
+        for (let attempt = 0; attempt < 40; attempt++) {
+          let overlapping = false;
+          for (const other of placed) {
+            const dx = chosenX - other.x;
+            const dy = chosenY - other.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = radius + other.radius + 22;
+            if (dist < minDist) {
+              overlapping = true;
+              const pushAngle = dist > 0.01 ? Math.atan2(dy, dx) : rand() * Math.PI * 2;
+              chosenX += Math.cos(pushAngle) * (minDist - dist + 2) * 0.5;
+              chosenY += Math.sin(pushAngle) * (minDist - dist + 2) * 0.5;
+            }
+          }
+          chosenX = Math.max(marginX, Math.min(width - marginX, chosenX));
+          chosenY = Math.max(marginY, Math.min(height - marginY, chosenY));
+          if (!overlapping) break;
+        }
+
+        const existing = padsRef.current.find((p) => p.habitId === habit.id);
+        placed.push({
+          habitId: habit.id,
+          title: habit.title,
+          completedToday: habit.completedToday,
+          currentStreak: habit.currentStreak,
+          x: chosenX,
+          y: chosenY,
+          radius,
+          rotation: existing ? existing.rotation : rand() * Math.PI * 2,
+          swayPhase: existing ? existing.swayPhase : rand() * Math.PI * 2,
+          bloomScale: existing ? existing.bloomScale : habit.completedToday ? 1 : 0.25,
+        });
+      });
+
+      return placed;
+    },
+    []
+  );
+
+  // Sync habit updates cleanly without resetting positions
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    let width = 0; let height = 0; let dpr = 1; let lastTime = 0;
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = rect.width; height = rect.height; canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize(); const observer = new ResizeObserver(resize); observer.observe(canvas);
-    const fish = [
-      { x: .12, y: .28, speed: .000018, scale: .82, phase: .2, color: '#E7E0CF', reverse: false },
-      { x: .82, y: .44, speed: .000014, scale: .65, phase: 1.7, color: '#C77C60', reverse: true },
-      { x: .38, y: .72, speed: .000012, scale: .72, phase: 3.1, color: '#E6D9C2', reverse: false },
-      { x: .64, y: .20, speed: .000016, scale: .54, phase: 4.2, color: '#D58E69', reverse: true },
+    habitsRef.current = habits;
+    const { width, height } = sizeRef.current;
+    padsRef.current = computePadLayouts(habits, width, height);
+  }, [habits, computePadLayouts]);
+
+  // Initialize instanced environment + koi entities once
+  useEffect(() => {
+    const rand = seededRandom(20261230);
+
+    pebblesRef.current = Array.from({ length: 58 }, () => ({
+      nx: 0.04 + rand() * 0.92,
+      ny: 0.06 + rand() * 0.88,
+      rx: 6 + rand() * 16,
+      ry: 4 + rand() * 11,
+      rot: rand() * Math.PI,
+      shade: 0.1 + rand() * 0.18,
+    }));
+
+    reedsRef.current = Array.from({ length: 28 }, (_, i) => {
+      const sides: Array<"left" | "right" | "top" | "bottom"> = [
+        "left",
+        "right",
+        "top",
+        "bottom",
+      ];
+      const side = sides[i % 4];
+      const pos = rand();
+      if (side === "left") {
+        return { nx: 0.01 + rand() * 0.04, ny: 0.1 + pos * 0.8, height: 22 + rand() * 18, angle: -0.25 + rand() * 0.5, phase: rand() * Math.PI * 2, side };
+      }
+      if (side === "right") {
+        return { nx: 0.95 + rand() * 0.04, ny: 0.1 + pos * 0.8, height: 22 + rand() * 18, angle: -0.25 + rand() * 0.5, phase: rand() * Math.PI * 2, side };
+      }
+      if (side === "top") {
+        return { nx: 0.08 + pos * 0.84, ny: 0.02 + rand() * 0.05, height: 18 + rand() * 14, angle: -0.4 + rand() * 0.8, phase: rand() * Math.PI * 2, side };
+      }
+      return { nx: 0.08 + pos * 0.84, ny: 0.93 + rand() * 0.05, height: 18 + rand() * 14, angle: -0.4 + rand() * 0.8, phase: rand() * Math.PI * 2, side };
+    });
+
+    duckweedRef.current = Array.from({ length: 42 }, () => ({
+      nx: 0.06 + rand() * 0.88,
+      ny: 0.08 + rand() * 0.84,
+      r: 1.8 + rand() * 2.6,
+      alpha: 0.22 + rand() * 0.3,
+    }));
+
+    stonesRef.current = [];
+    for (let i = 0; i < 36; i++) {
+      const t = i / 36;
+      const isHorizontal = i % 2 === 0;
+      const nx = isHorizontal ? 0.02 + t * 0.96 : rand() > 0.5 ? 0.008 + rand() * 0.025 : 0.967 + rand() * 0.025;
+      const ny = isHorizontal ? (rand() > 0.5 ? 0.015 + rand() * 0.04 : 0.945 + rand() * 0.04) : 0.05 + t * 0.9;
+      stonesRef.current.push({
+        nx,
+        ny,
+        rx: 12 + rand() * 16,
+        ry: 8 + rand() * 10,
+        rot: rand() * Math.PI,
+        tone: 0.85 + rand() * 0.3,
+      });
+    }
+
+    firefliesRef.current = Array.from({ length: 14 }, () => ({
+      nx: 0.1 + rand() * 0.8,
+      ny: 0.12 + rand() * 0.76,
+      phase: rand() * Math.PI * 2,
+      speed: 0.6 + rand() * 0.8,
+    }));
+
+    const koiPalettes = [
+      { bodyColor: "#f3eee4", spotColor: "#c95b38", finColor: "rgba(243, 238, 228, 0.55)" },
+      { bodyColor: "#d97a41", spotColor: "#262321", finColor: "rgba(245, 226, 204, 0.52)" },
+      { bodyColor: "#ebe6da", spotColor: "#2b2b29", finColor: "rgba(235, 230, 218, 0.5)" },
+      { bodyColor: "#e6b86e", spotColor: "#f5f1e8", finColor: "rgba(246, 228, 190, 0.5)" },
     ];
-    const draw = (time: number) => {
-      const dt = Math.min(40, time - (lastTime || time)); lastTime = time;
-      ctx.clearRect(0, 0, width, height);
-      const p = palettes[mode];
-      ctx.fillStyle = p.water; ctx.fillRect(0, 0, width, height);
-      ctx.fillStyle = p.waterLight; ctx.globalAlpha = .38; ctx.beginPath(); ctx.ellipse(width * .48, height * .10, width * .58, height * .52, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-      const glow = ctx.createRadialGradient(width * .22, height * .05, 4, width * .22, height * .05, width * .7);
-      glow.addColorStop(0, p.glow); glow.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = glow; ctx.fillRect(0, 0, width, height);
-      // Broken, low-contrast reflections keep the scene atmospheric without obscuring the pond.
-      for (let i = 0; i < 18; i++) {
-        const x = (i * 83 + Math.sin(time * .00018 + i) * 25) % (width + 50) - 25;
-        const y = height * (.08 + ((i * 37) % 83) / 100);
-        ctx.strokeStyle = i % 3 ? p.reflectionSoft : p.reflection; ctx.lineWidth = i % 3 ? 1 : 2;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 12, y + 2, x + 35 + (i % 4) * 9, y + Math.sin(time * .0004 + i) * 2); ctx.stroke();
+
+    const w = sizeRef.current.width;
+    const h = sizeRef.current.height;
+    koiRef.current = koiPalettes.map((pal, idx) => {
+      const startX = w * (0.2 + idx * 0.2);
+      const startY = h * (0.3 + (idx % 2) * 0.38);
+      const angle = rand() * Math.PI * 2;
+      const segments: SpineNode[] = Array.from({ length: 10 }, (_, s) => ({
+        x: startX - Math.cos(angle) * s * 5.2,
+        y: startY - Math.sin(angle) * s * 5.2,
+      }));
+      return {
+        id: idx,
+        x: startX,
+        y: startY,
+        angle,
+        speed: 26 + rand() * 14,
+        baseSpeed: 26 + rand() * 14,
+        targetAngle: angle,
+        turnTimer: 1.5 + rand() * 2.5,
+        phase: rand() * Math.PI * 2,
+        scale: 0.92 + rand() * 0.24,
+        ...pal,
+        segments,
+      };
+    });
+  }, []);
+
+  const spawnRipple = useCallback((x: number, y: number, maxRadius = 62) => {
+    ripplesRef.current.push({
+      x,
+      y,
+      radius: 4,
+      maxRadius,
+      alpha: 0.55,
+      speed: 38,
+    });
+  }, []);
+
+  const spawnPetalBurst = useCallback((x: number, y: number) => {
+    const colors = ["#f2d8d5", "#e8c2be", "#f7ecea", "#e4b2ac"];
+    for (let i = 0; i < 12; i++) {
+      const angle = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.4;
+      const spd = 20 + Math.random() * 44;
+      petalsRef.current.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        size: 3.5 + Math.random() * 3.5,
+        rotation: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 2.4,
+        alpha: 0.9,
+        color: colors[i % colors.length],
+        life: 0,
+        maxLife: 1.2 + Math.random() * 0.9,
+      });
+    }
+  }, []);
+
+  // Main animation loop + ResizeObserver
+  useEffect(() => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const resize = () => {
+      const rect = container.getBoundingClientRect();
+      const width = Math.max(300, Math.floor(rect.width));
+      const height = Math.max(300, Math.floor(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      sizeRef.current = { width, height };
+      padsRef.current = computePadLayouts(habitsRef.current, width, height);
+    };
+
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    const drawKoi = (koi: KoiEntity, time: number, shadowOnly: boolean) => {
+      const segs = koi.segments;
+      if (segs.length < 4) return;
+      const widths = [6.2, 8.2, 9.0, 8.2, 6.8, 5.2, 3.8, 2.6, 1.6, 0.9];
+
+      ctx.save();
+      if (shadowOnly) {
+        ctx.translate(6, 10);
       }
-      // Shoreline stones and reeds are deliberately restrained and remain behind the interactive plants.
-      ctx.fillStyle = p.edge; ctx.globalAlpha = .8; ctx.beginPath(); ctx.ellipse(width * .5, height * 1.04, width * .64, height * .18, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-      for (let i = 0; i < 13; i++) {
-        const x = width * (i / 12); const h = 10 + (i % 4) * 5;
-        ctx.strokeStyle = 'rgba(48,78,63,.46)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x, height - 1); ctx.quadraticCurveTo(x + Math.sin(time * .0007 + i) * 5, height - h * .7, x + 2, height - h); ctx.stroke();
-      }
-      // Lanterns and fireflies become visible as the light falls.
-      if (mode === 'night' || mode === 'sunset') {
-        for (let i = 0; i < (mode === 'night' ? 5 : 2); i++) {
-          const x = width * (.12 + i * .19); const y = height * (.12 + (i % 2) * .08) + Math.sin(time * .0005 + i) * 4;
-          const alpha = mode === 'night' ? .8 : .35;
-          const halo = ctx.createRadialGradient(x, y, 1, x, y, 24); halo.addColorStop(0, `rgba(245,211,151,${alpha * .36})`); halo.addColorStop(1, 'rgba(245,211,151,0)'); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, 24, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = p.lantern; ctx.globalAlpha = alpha; ctx.beginPath(); ctx.ellipse(x, y, 5, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+
+      // Flowing pectoral fins (cloth-like sinusoidal wave)
+      const pNode = segs[2];
+      const pNext = segs[1];
+      const heading = Math.atan2(pNext.y - pNode.y, pNext.x - pNode.x);
+      const finWave = Math.sin(time * 5.2 + koi.phase) * 0.24;
+
+      if (!shadowOnly) {
+        ctx.fillStyle = koi.finColor;
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.translate(pNode.x, pNode.y);
+          ctx.rotate(heading + side * (1.1 + finWave));
+          ctx.beginPath();
+          ctx.ellipse(7 * koi.scale, 0, 9.5 * koi.scale, 4 * koi.scale, 0.25 * side, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
       }
-      const pads = padPositions(habits, width, height);
-      hitTargetsRef.current = pads.map(pad => ({ habit: pad.habit, x: pad.x, y: pad.y, radius: pad.radius * 1.35 }));
-      // Fish travel in slow horizontal loops with a small vertical drift.
-      fish.forEach((f, i) => {
-        const travel = (time * f.speed + f.x) % 1.2;
-        const x = (travel < 0 ? travel + 1.2 : travel) / 1.2 * (width + 110) - 55;
-        const y = height * f.y + Math.sin(time * .0003 + f.phase) * height * .035;
-        drawKoi(ctx, x, y, f.scale, f.phase, time, f.color, f.reverse);
-      });
-      pads.forEach(pad => drawPad(ctx, pad.x, pad.y + Math.sin(time * .0008 + pad.x) * 1.5, pad.radius, p, time, completedIds.has(pad.habit.id), pad.habit.growth_stage));
-      ripplesRef.current = ripplesRef.current.filter(r => r.age < r.max);
-      ripplesRef.current.forEach(r => { r.age += dt * .055; const t = r.age / r.max; ctx.beginPath(); ctx.ellipse(r.x, r.y, 5 + t * 55, 2 + t * 19, 0, 0, Math.PI * 2); ctx.strokeStyle = `rgba(236,244,225,${(1 - t) * .5})`; ctx.lineWidth = 1.2; ctx.stroke(); });
-      petalsRef.current = petalsRef.current.filter(petal => petal.life > 0);
-      petalsRef.current.forEach(petal => { petal.x += petal.vx; petal.y += petal.vy; petal.vy += .018; petal.rotation += petal.spin; petal.life -= .012; ctx.save(); ctx.translate(petal.x, petal.y); ctx.rotate(petal.rotation); ctx.globalAlpha = Math.max(0, petal.life); ctx.fillStyle = p.flowerLight; ctx.beginPath(); ctx.ellipse(0, 0, 3, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); });
-      frameRef.current = requestAnimationFrame(draw);
+
+      // Tail fin (caudal)
+      const tail = segs[segs.length - 1];
+      const tailPrev = segs[segs.length - 2];
+      const tailAngle = Math.atan2(tail.y - tailPrev.y, tail.x - tailPrev.x);
+      const tailFlutter = Math.sin(time * 7.5 + koi.phase) * 0.16;
+
+      ctx.save();
+      ctx.translate(tail.x, tail.y);
+      ctx.rotate(tailAngle + tailFlutter);
+      ctx.fillStyle = shadowOnly ? "rgba(0, 12, 14, 0.18)" : koi.finColor;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(9 * koi.scale, -7 * koi.scale, 15 * koi.scale, -4 * koi.scale);
+      ctx.quadraticCurveTo(11 * koi.scale, 0, 15 * koi.scale, 4 * koi.scale);
+      ctx.quadraticCurveTo(9 * koi.scale, 7 * koi.scale, 0, 0);
+      ctx.fill();
+      ctx.restore();
+
+      // Articulated spine body
+      ctx.fillStyle = shadowOnly ? "rgba(0, 12, 14, 0.22)" : koi.bodyColor;
+      const leftPts: SpineNode[] = [];
+      const rightPts: SpineNode[] = [];
+
+      for (let i = 0; i < segs.length; i++) {
+        const curr = segs[i];
+        const prev = i === 0 ? segs[0] : segs[i - 1];
+        const next = i === segs.length - 1 ? segs[i] : segs[i + 1];
+        const ang = Math.atan2(next.y - prev.y, next.x - prev.x);
+        const w = widths[i] * koi.scale;
+        const perp = ang + Math.PI / 2;
+        leftPts.push({ x: curr.x + Math.cos(perp) * w, y: curr.y + Math.sin(perp) * w });
+        rightPts.push({ x: curr.x - Math.cos(perp) * w, y: curr.y - Math.sin(perp) * w });
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(leftPts[0].x, leftPts[0].y);
+      for (let i = 1; i < leftPts.length; i++) {
+        ctx.lineTo(leftPts[i].x, leftPts[i].y);
+      }
+      for (let i = rightPts.length - 1; i >= 0; i--) {
+        ctx.lineTo(rightPts[i].x, rightPts[i].y);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      if (!shadowOnly) {
+        // Dorsal pattern markings
+        ctx.fillStyle = koi.spotColor;
+        ctx.beginPath();
+        ctx.ellipse(segs[1].x, segs[1].y, 5.2 * koi.scale, 3.6 * koi.scale, heading, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(segs[4].x, segs[4].y, 4.6 * koi.scale, 3.1 * koi.scale, heading, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle eyes
+        const head = segs[0];
+        ctx.fillStyle = "#1f201e";
+        for (const side of [-1, 1]) {
+          const ex = head.x + Math.cos(heading + side * 0.9) * 4.5 * koi.scale;
+          const ey = head.y + Math.sin(heading + side * 0.9) * 4.5 * koi.scale;
+          ctx.beginPath();
+          ctx.arc(ex, ey, 1.15 * koi.scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
     };
-    frameRef.current = requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(frameRef.current); observer.disconnect(); };
-  }, [habits, completedIds, mode]);
 
-  function canvasPoint(event: PointerEvent<HTMLCanvasElement>): Point {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  }
+    const drawLilyPad = (pad: PadLayout, time: number, isHovered: boolean, tod: TimeOfDay) => {
+      const swayX = Math.sin(time * 0.9 + pad.swayPhase) * 2.2;
+      const swayY = Math.cos(time * 0.7 + pad.swayPhase) * 1.6;
+      const px = pad.x + swayX;
+      const py = pad.y + swayY;
+      const r = pad.radius * (isHovered ? 1.07 : 1);
 
-  function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
-    const point = canvasPoint(event); const target = hitTargetsRef.current.find(item => Math.hypot(item.x - point.x, item.y - point.y) < item.radius);
-    setHovered(target ? { habit: target.habit, x: point.x, y: point.y } : null);
-    event.currentTarget.style.cursor = target ? 'pointer' : 'default';
-  }
+      ctx.save();
+      ctx.translate(px, py);
 
-  function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    const point = canvasPoint(event); spawnRipple(point.x, point.y);
-    const target = hitTargetsRef.current.find(item => Math.hypot(item.x - point.x, item.y - point.y) < item.radius);
-    if (!target || pending[target.habit.id]) return;
-    for (let i = 0; i < 9; i++) {
-      const angle = (Math.PI * 2 * i) / 9; const speed = 1 + (i % 3) * .45;
-      petalsRef.current.push({ x: target.x, y: target.y - 12, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - .7, rotation: angle, spin: .06 * (i % 2 ? 1 : -1), life: 1 });
+      // Soft cast shadow under lily pad
+      ctx.fillStyle = "rgba(0, 12, 12, 0.25)";
+      ctx.beginPath();
+      ctx.arc(4, 6, r * 0.98, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Notched lily pad geometry
+      ctx.rotate(pad.rotation + Math.sin(time * 0.4 + pad.swayPhase) * 0.04);
+      const padGrad = ctx.createRadialGradient(-r * 0.2, -r * 0.2, r * 0.1, 0, 0, r);
+      if (pad.completedToday) {
+        padGrad.addColorStop(0, "#75996e");
+        padGrad.addColorStop(0.75, "#4d704a");
+        padGrad.addColorStop(1, "#395436");
+      } else {
+        padGrad.addColorStop(0, "#5e755c");
+        padGrad.addColorStop(0.8, "#415440");
+        padGrad.addColorStop(1, "#2f3f2f");
+      }
+
+      ctx.fillStyle = padGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, 0.22, Math.PI * 2 - 0.22);
+      ctx.closePath();
+      ctx.fill();
+
+      // Radial vein shading
+      ctx.strokeStyle = "rgba(218, 236, 206, 0.18)";
+      ctx.lineWidth = 0.9;
+      for (let i = 0; i < 8; i++) {
+        const va = 0.45 + (i / 7) * (Math.PI * 2 - 0.9);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(va) * r * 0.88, Math.sin(va) * r * 0.88);
+        ctx.stroke();
+      }
+
+      // Lotus flower / closed bud based on completion & streak
+      const bScale = pad.bloomScale;
+      if (pad.completedToday) {
+        if (tod === "night" || tod === "sunset") {
+          const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 0.95);
+          glow.addColorStop(0, tod === "night" ? "rgba(255, 212, 160, 0.34)" : "rgba(255, 198, 148, 0.22)");
+          glow.addColorStop(1, "rgba(255, 212, 160, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const outerPetals = 8 + Math.min(4, Math.floor(pad.currentStreak / 5));
+        const petalLen = (11 + Math.min(7, pad.currentStreak * 0.5)) * bScale;
+        ctx.fillStyle = "#e6beb9";
+        for (let i = 0; i < outerPetals; i++) {
+          ctx.save();
+          ctx.rotate((Math.PI * 2 * i) / outerPetals);
+          ctx.beginPath();
+          ctx.ellipse(petalLen * 0.62, 0, petalLen * 0.56, 3.6 * bScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = "#f5e3e0";
+        for (let i = 0; i < 6; i++) {
+          ctx.save();
+          ctx.rotate((Math.PI * 2 * i) / 6 + 0.28);
+          ctx.beginPath();
+          ctx.ellipse(petalLen * 0.38, 0, petalLen * 0.38, 2.8 * bScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = "#dfb569";
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.4 * bScale, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Resting closed bud
+        ctx.fillStyle = "#c9b3ae";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 5.2, 3.4, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#dfd2ce";
+        ctx.beginPath();
+        ctx.ellipse(-0.5, -0.5, 3, 2, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (isHovered) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    };
+
+    const tick = (now: number) => {
+      const rawDt = (now - lastTime) / 1000;
+      lastTime = now;
+      // Clamped deltaTime prevents teleporting when returning to a background tab
+      const dt = Math.min(rawDt, 0.05);
+      const isHitStopped = now < hitStopUntilRef.current;
+      const simDt = isHitStopped ? dt * 0.12 : dt;
+      elapsed += simDt;
+
+      const { width, height } = sizeRef.current;
+      const tod = timeOfDayRef.current;
+      const pal = PALETTES[tod];
+
+      // 1. Depth-based water gradient
+      const bgGrad = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.45,
+        width * 0.06,
+        width * 0.5,
+        height * 0.5,
+        width * 0.65
+      );
+      bgGrad.addColorStop(0, pal.bgInner);
+      bgGrad.addColorStop(1, pal.bgOuter);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // 2. Subtle animated caustics
+      ctx.save();
+      ctx.strokeStyle = pal.caustic;
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 6; i++) {
+        const cx = width * (0.15 + i * 0.14) + Math.sin(elapsed * 0.35 + i) * 18;
+        const cy = height * 0.5 + Math.cos(elapsed * 0.28 + i * 1.4) * (height * 0.22);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 48 + Math.sin(elapsed + i) * 8, 22, elapsed * 0.08 + i, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 3. Instanced submerged river pebbles
+      for (const p of pebblesRef.current) {
+        ctx.save();
+        ctx.translate(p.nx * width, p.ny * height);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = `rgba(18, 28, 28, ${p.shade})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.rx, p.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 4. Update & draw koi (shadows first for depth, then articulated bodies)
+      for (const koi of koiRef.current) {
+        koi.turnTimer -= simDt;
+        if (koi.turnTimer <= 0) {
+          koi.turnTimer = 1.8 + Math.random() * 2.8;
+          koi.targetAngle = koi.angle + (Math.random() - 0.5) * 1.6;
+        }
+
+        // Gentle boundary steering
+        const pad = 54;
+        if (koi.x < pad || koi.x > width - pad || koi.y < pad || koi.y > height - pad) {
+          koi.targetAngle = Math.atan2(height * 0.5 - koi.y, width * 0.5 - koi.x);
+        }
+
+        let diff = koi.targetAngle - koi.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        koi.angle += diff * simDt * 1.15;
+
+        const swimWave = Math.sin(elapsed * 3.8 + koi.phase) * 0.25;
+        koi.x += Math.cos(koi.angle + swimWave * 0.1) * koi.speed * simDt;
+        koi.y += Math.sin(koi.angle + swimWave * 0.1) * koi.speed * simDt;
+
+        // Follow kinematics for spine segments
+        const segLen = 5.2 * koi.scale;
+        koi.segments[0].x = koi.x;
+        koi.segments[0].y = koi.y;
+        for (let i = 1; i < koi.segments.length; i++) {
+          const prev = koi.segments[i - 1];
+          const curr = koi.segments[i];
+          const dx = curr.x - prev.x;
+          const dy = curr.y - prev.y;
+          const ang = Math.atan2(dy, dx) + Math.sin(elapsed * 5.6 + koi.phase - i * 0.45) * 0.03;
+          curr.x = prev.x + Math.cos(ang) * segLen;
+          curr.y = prev.y + Math.sin(ang) * segLen;
+        }
+
+        drawKoi(koi, elapsed, true);
+      }
+      for (const koi of koiRef.current) {
+        drawKoi(koi, elapsed, false);
+      }
+
+      // 5. Duckweed clusters
+      for (const d of duckweedRef.current) {
+        const dx = d.nx * width + Math.sin(elapsed * 0.25 + d.nx * 10) * 3;
+        const dy = d.ny * height + Math.cos(elapsed * 0.2 + d.ny * 10) * 2;
+        ctx.fillStyle = `rgba(118, 150, 108, ${d.alpha})`;
+        ctx.beginPath();
+        ctx.arc(dx, dy, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6. Expanding ripples
+      for (let i = ripplesRef.current.length - 1; i >= 0; i--) {
+        const r = ripplesRef.current[i];
+        r.radius += r.speed * dt;
+        r.alpha = Math.max(0, 0.52 * (1 - r.radius / r.maxRadius));
+        if (r.radius >= r.maxRadius) {
+          ripplesRef.current.splice(i, 1);
+          continue;
+        }
+        ctx.strokeStyle = `rgba(255, 255, 255, ${r.alpha})`;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 7. Lily pads & blooming lotus flowers
+      for (const pad of padsRef.current) {
+        const targetBloom = pad.completedToday ? 1 : 0.25;
+        pad.bloomScale += (targetBloom - pad.bloomScale) * Math.min(1, dt * 6);
+        drawLilyPad(pad, elapsed, hoveredIdRef.current === pad.habitId, tod);
+      }
+
+      // 8. Drifting petal burst particles
+      for (let i = petalsRef.current.length - 1; i >= 0; i--) {
+        const pt = petalsRef.current[i];
+        pt.life += dt;
+        if (pt.life >= pt.maxLife) {
+          petalsRef.current.splice(i, 1);
+          continue;
+        }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.96;
+        pt.vy *= 0.96;
+        pt.rotation += pt.vRot * dt;
+        pt.alpha = 1 - pt.life / pt.maxLife;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(pt.rotation);
+        ctx.globalAlpha = pt.alpha;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pt.size, pt.size * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 9. Atmospheric height fog / mist layer
+      const fogShift = Math.sin(elapsed * 0.14) * 35;
+      const fogGrad = ctx.createLinearGradient(0, 0, 0, height);
+      fogGrad.addColorStop(0, pal.fog);
+      fogGrad.addColorStop(0.5, "rgba(0,0,0,0)");
+      fogGrad.addColorStop(1, pal.fog);
+      ctx.fillStyle = fogGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = pal.fog;
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath();
+      ctx.ellipse(width * 0.28 + fogShift, height * 0.22, width * 0.3, 44, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // 10. Night fireflies
+      if (tod === "night" || tod === "sunset") {
+        for (const f of firefliesRef.current) {
+          const fx = f.nx * width + Math.sin(elapsed * f.speed + f.phase) * 14;
+          const fy = f.ny * height + Math.cos(elapsed * f.speed * 0.8 + f.phase) * 10;
+          const pulse = 0.25 + 0.75 * Math.abs(Math.sin(elapsed * 1.8 + f.phase));
+          ctx.fillStyle = tod === "night"
+            ? `rgba(255, 224, 150, ${pulse * 0.85})`
+            : `rgba(255, 200, 140, ${pulse * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 11. Wet bank stones + swaying shoreline reeds
+      for (const s of stonesRef.current) {
+        ctx.save();
+        ctx.translate(s.nx * width, s.ny * height);
+        ctx.rotate(s.rot);
+        ctx.fillStyle = pal.stoneBase;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, s.rx, s.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = pal.stoneHighlight;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(-s.rx * 0.14, -s.ry * 0.18, s.rx * 0.65, s.ry * 0.45, 0, Math.PI, Math.PI * 1.9);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.strokeStyle = pal.reedColor;
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      for (const rd of reedsRef.current) {
+        const bx = rd.nx * width;
+        const by = rd.ny * height;
+        const sway = Math.sin(elapsed * 1.2 + rd.phase) * 6;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.quadraticCurveTo(bx + sway * 0.5, by - rd.height * 0.5, bx + sway, by - rd.height);
+        ctx.stroke();
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [computePadLayouts]);
+
+  const findPadAt = (clientX: number, clientY: number): PadLayout | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+
+    for (let i = padsRef.current.length - 1; i >= 0; i--) {
+      const p = padsRef.current[i];
+      if (Math.hypot(x - p.x, y - p.y) <= p.radius + 8) {
+        return p;
+      }
     }
-    onToggleHabit(target.habit.id);
-  }
+    return null;
+  };
 
-  function cycleMode() {
-    const current = previewMode ?? clockMode;
-    const next = modes[(modes.indexOf(current) + 1) % modes.length];
-    setPreviewMode(next);
-  }
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const pad = findPadAt(e.clientX, e.clientY);
 
-  return <section className="relative mt-7 h-[330px] overflow-hidden rounded-2xl border border-[#E5E5E0] bg-[#426E68] sm:h-[360px]" aria-label="Interactive koi pond garden">
-    <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-manipulation" onPointerMove={handlePointerMove} onPointerLeave={() => setHovered(null)} onPointerDown={handlePointerDown} aria-label="Koi pond. Click a lily pad to toggle its habit." />
-    <div className="pointer-events-none absolute left-5 top-5 z-10 text-white/80">
-      <p className="text-[9px] uppercase tracking-[.2em]">Plot / Living garden</p>
-      <p className="mt-1 text-xs text-white/65">{habits.length} {habits.length === 1 ? 'plant' : 'plants'} in the pond</p>
+    if (pad) {
+      hoveredIdRef.current = pad.habitId;
+      canvas.style.cursor = "pointer";
+      setHoveredPad({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        title: pad.title,
+        currentStreak: pad.currentStreak,
+        completedToday: pad.completedToday,
+      });
+    } else {
+      hoveredIdRef.current = null;
+      canvas.style.cursor = "default";
+      setHoveredPad(null);
+    }
+  };
+
+  const handlePointerLeave = () => {
+    hoveredIdRef.current = null;
+    setHoveredPad(null);
+  };
+
+  const handleClick = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const pad = findPadAt(e.clientX, e.clientY);
+
+    if (pad) {
+      hitStopUntilRef.current = performance.now() + 60;
+      spawnRipple(pad.x, pad.y, pad.radius + 54);
+      spawnRipple(pad.x, pad.y, pad.radius + 86);
+      if (!pad.completedToday) {
+        spawnPetalBurst(pad.x, pad.y);
+      }
+      onToggleHabit(pad.habitId);
+    } else {
+      spawnRipple(x, y, 52);
+    }
+  };
+
+  const pal = PALETTES[timeOfDay];
+  const modes: TimeOfDay[] = ["morning", "day", "sunset", "night"];
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative w-full h-[360px] rounded-2xl overflow-hidden border border-stone-200 bg-stone-900 select-none"
+    >
+      <canvas
+        ref={canvasRef}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        onClick={handleClick}
+        className="block w-full h-full"
+      />
+
+      {/* Minimal Time-of-Day toggle */}
+      <div
+        className="absolute top-3.5 right-3.5 flex items-center gap-0.5 rounded-full p-1 backdrop-blur-md"
+        style={{
+          backgroundColor: pal.pillBg,
+          border: `1px solid ${pal.pillBorder}`,
+        }}
+      >
+        {modes.map((mode) => {
+          const active = timeOfDay === mode;
+          return (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setTimeOfDay(mode)}
+              className="px-2.5 py-1 text-[11px] font-medium capitalize rounded-full transition-colors"
+              style={{
+                backgroundColor: active ? pal.pillActiveBg : "transparent",
+                color: active ? pal.pillActiveText : pal.pillText,
+              }}
+            >
+              {mode}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Subtle caption bottom-left */}
+      <div
+        className="pointer-events-none absolute bottom-3 left-4 text-[11px] tracking-wide"
+        style={{ color: pal.textMuted }}
+      >
+        Click a lily pad to check off today&apos;s habit
+      </div>
+
+      {/* Minimal hover tooltip */}
+      {hoveredPad && (
+        <div
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg border border-stone-200 bg-[#faf9f6]/95 px-2.5 py-1.5 shadow-sm backdrop-blur-sm"
+          style={{ left: hoveredPad.x, top: Math.max(12, hoveredPad.y - 14) }}
+        >
+          <p className="text-xs font-medium text-stone-900 whitespace-nowrap">
+            {hoveredPad.title}
+          </p>
+          <p className="text-[11px] text-stone-500 whitespace-nowrap">
+            {hoveredPad.currentStreak} day streak ·{" "}
+            {hoveredPad.completedToday ? "Done today" : "Pending"}
+          </p>
+        </div>
+      )}
     </div>
-    <button type="button" onClick={cycleMode} className="absolute right-4 top-4 z-20 border border-white/35 bg-[#203C3A] px-3 py-2 text-[10px] uppercase tracking-[.13em] text-white transition-colors hover:bg-[#203C3A]/55" aria-label={`Preview ${modeLabel[modes[(modes.indexOf(mode) + 1) % modes.length]]} lighting`}>
-      {modeLabel[mode]} <span className="ml-2 text-white/65">↻</span>
-    </button>
-    {hovered && <div className="pointer-events-none absolute z-20 max-w-[190px] border border-[#E5E5E0] bg-[#F9F9F7] px-3 py-2 text-[#1A1A1A] shadow-sm" style={{ left: hovered.x > 190 ? hovered.x - 190 : hovered.x + 12, top: Math.max(12, hovered.y - 48) }}>
-      <p className="truncate text-xs font-medium">{hovered.habit.title}</p>
-      <p className="mt-1 text-[10px] text-[#6B6B66]"><span className="tabular-nums">{hovered.habit.current_streak}</span> day streak · {hovered.habit.completed ? 'Completed today' : 'Not completed'}</p>
-    </div>}
-    <div className="pointer-events-none absolute bottom-4 left-5 z-10 text-[9px] uppercase tracking-[.14em] text-white/60">Select a lily pad to check in</div>
-  </section>;
+  );
 }

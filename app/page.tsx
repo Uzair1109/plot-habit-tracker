@@ -1,170 +1,416 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
-import { calculateStreaks, getLocalDate, type GrowthStage } from '@/lib/streaks';
-import { type PlantType } from '@/components/PlantSvg';
-import KoiPondScene from '@/components/KoiPondScene';
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import FloatingNav, { PlotTab } from "@/components/FloatingNav";
+import KoiPondScene from "@/components/KoiPondScene";
+import YearHeatmap from "@/components/YearHeatmap";
+import DailyCheckIn, { MoodOption } from "@/components/DailyCheckIn";
+import PlannerView, {
+  EventCategory,
+  PlannerEventRow,
+} from "@/components/PlannerView";
 
-type Habit = { id: string; user_id: string; title: string; plant_type: PlantType; current_streak: number; longest_streak: number; growth_stage: GrowthStage; created_at: string };
-type HabitLog = { id: number; habit_id: string; user_id: string; completed_date: string; created_at: string };
-type View = 'today' | 'garden';
-const plantNames: PlantType[] = ['bonsai', 'cactus', 'monstera', 'fern'];
-const stageNames = ['Seed', 'Sprout', 'Growing', 'Full bloom'];
+interface HabitRow {
+  id: string;
+  user_id: string;
+  title: string;
+  plant_type?: string;
+  created_at: string;
+}
 
-function nextStageProgress(streak: number) {
-  if (streak === 0) return 0;
-  if (streak >= 7) return 100;
-  if (streak <= 3) return Math.round((streak / 3) * 100);
-  return Math.round(((streak - 3) / 3) * 100);
+interface HabitLogRow {
+  id: string;
+  habit_id: string;
+  user_id: string;
+  completed_date: string;
+}
+
+interface RestPassRow {
+  id: string;
+  habit_id: string;
+  user_id: string;
+  pass_date: string;
+}
+
+function getLocalDateStr(offsetDays = 0): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function computeStreak(activeDates: Set<string>): {
+  current: number;
+  best: number;
+} {
+  const today = getLocalDateStr(0);
+  const yesterday = getLocalDateStr(-1);
+
+  let current = 0;
+  let cursor = activeDates.has(today)
+    ? 0
+    : activeDates.has(yesterday)
+    ? -1
+    : null;
+  if (cursor !== null) {
+    while (activeDates.has(getLocalDateStr(cursor))) {
+      current++;
+      cursor--;
+    }
+  }
+
+  const sorted = Array.from(activeDates).sort();
+  let best = 0;
+  let run = 0;
+  let prevMs: number | null = null;
+  for (const dateStr of sorted) {
+    const ms = new Date(`${dateStr}T00:00:00`).getTime();
+    if (prevMs !== null && Math.round((ms - prevMs) / 86400000) === 1) {
+      run++;
+    } else {
+      run = 1;
+    }
+    if (run > best) best = run;
+    prevMs = ms;
+  }
+
+  return { current, best };
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const [habits, setHabits] = useState<Habit[]>([]);
-  const [logs, setLogs] = useState<HabitLog[]>([]);
-  const [userId, setUserId] = useState('');
-  const [view, setView] = useState<View>('today');
+
+  const [activeTab, setActiveTab] = useState<PlotTab>("today");
+  const [userId, setUserId] = useState<string | null>(null);
+  const [habits, setHabits] = useState<HabitRow[]>([]);
+  const [logs, setLogs] = useState<HabitLogRow[]>([]);
+  const [restPasses, setRestPasses] = useState<RestPassRow[]>([]);
+  const [events, setEvents] = useState<PlannerEventRow[]>([]);
+  const [newTitle, setNewTitle] = useState("");
   const [loading, setLoading] = useState(true);
-  const [title, setTitle] = useState('');
-  const [plantType, setPlantType] = useState<PlantType>('bonsai');
-  const [adding, setAdding] = useState(false);
-  const [error, setError] = useState('');
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
-  const [pending, setPending] = useState<Record<string, boolean>>({});
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const today = getLocalDate();
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) { window.location.assign('/login'); return; }
+  const [waterGlasses, setWaterGlasses] = useState(0);
+  const [mood, setMood] = useState<MoodOption | null>(null);
+  const [reflectionNote, setReflectionNote] = useState("");
+  const [savingCheckIn, setSavingCheckIn] = useState(false);
+
+  const todayStr = getLocalDateStr(0);
+  const yesterdayStr = getLocalDateStr(-1);
+
+  const loadAll = useCallback(async () => {
+    setErrorMsg(null);
+    const {
+      data: { user },
+      error: authErr,
+    } = await supabase.auth.getUser();
+
+    if (authErr || !user) {
+      router.replace("/login");
+      return;
+    }
     setUserId(user.id);
-    const [{ data: habitRows, error: habitError }, { data: logRows, error: logError }] = await Promise.all([
-      supabase.from('habits').select('*').order('created_at', { ascending: true }),
-      supabase.from('habit_logs').select('*'),
-    ]);
-    if (habitError || logError) setError(habitError?.message ?? logError?.message ?? 'Unable to load your garden.');
-    else { setHabits((habitRows ?? []) as Habit[]); setLogs((logRows ?? []) as HabitLog[]); }
+
+    const [habitsRes, logsRes, passesRes, checkinRes, eventsRes] =
+      await Promise.all([
+        supabase
+          .from("habits")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: true }),
+        supabase.from("habit_logs").select("*").eq("user_id", user.id),
+        supabase.from("rest_passes").select("*").eq("user_id", user.id),
+        supabase
+          .from("daily_checkins")
+          .select("*")
+          .eq("user_id", user.id)
+          .eq("checkin_date", todayStr)
+          .maybeSingle(),
+        supabase
+          .from("planner_events")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("event_date", { ascending: true }),
+      ]);
+
+    if (habitsRes.error) setErrorMsg(habitsRes.error.message);
+    if (habitsRes.data) setHabits(habitsRes.data as HabitRow[]);
+    if (logsRes.data) setLogs(logsRes.data as HabitLogRow[]);
+    if (passesRes.data) setRestPasses(passesRes.data as RestPassRow[]);
+    if (eventsRes.data) setEvents(eventsRes.data as PlannerEventRow[]);
+
+    if (checkinRes.data) {
+      setWaterGlasses((checkinRes.data.water_glasses as number) ?? 0);
+      setMood((checkinRes.data.mood as MoodOption | null) ?? null);
+      setReflectionNote((checkinRes.data.reflection_note as string) ?? "");
+    }
+
     setLoading(false);
-  }, [supabase]);
+  }, [router, supabase, todayStr]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
 
-  async function addHabit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault(); const cleanTitle = title.trim();
-    if (!cleanTitle || cleanTitle.length > 60 || !userId) return;
-    setAdding(true); setError('');
-    const { data, error: insertError } = await supabase.from('habits').insert({ user_id: userId, title: cleanTitle, plant_type: plantType }).select('*').single();
-    if (insertError) setError(insertError.message);
-    else if (data) { setHabits(current => [...current, data as Habit]); setTitle(''); setPlantType('bonsai'); setView('today'); }
-    setAdding(false);
-  }
+  const habitStats = useMemo(() => {
+    return habits.map((h) => {
+      const dateSet = new Set<string>();
+      logs
+        .filter((l) => l.habit_id === h.id)
+        .forEach((l) => dateSet.add(l.completed_date));
+      restPasses
+        .filter((p) => p.habit_id === h.id)
+        .forEach((p) => dateSet.add(p.pass_date));
 
-  async function toggleHabit(habit: Habit) {
-    if (pending[habit.id]) return;
-    const done = logs.some(log => log.habit_id === habit.id && log.completed_date === today);
-    const previousLogs = logs;
-    const previousHabits = habits;
-    const optimisticLogs = done
-      ? logs.filter(log => !(log.habit_id === habit.id && log.completed_date === today))
-      : [...logs, { id: -Date.now(), habit_id: habit.id, user_id: userId, completed_date: today, created_at: new Date().toISOString() }];
-    const dates = optimisticLogs.filter(log => log.habit_id === habit.id).map(log => log.completed_date);
-    const stats = calculateStreaks(dates, today);
-    setLogs(optimisticLogs);
-    setHabits(current => current.map(item => item.id === habit.id ? { ...item, ...stats } : item));
-    setPending(current => ({ ...current, [habit.id]: true }));
-    setRowErrors(current => ({ ...current, [habit.id]: '' }));
+      const completedToday = logs.some(
+        (l) => l.habit_id === h.id && l.completed_date === todayStr
+      );
+      const missedYesterday = !dateSet.has(yesterdayStr);
+      const { current, best } = computeStreak(dateSet);
 
-    const mutation = done
-      ? await supabase.from('habit_logs').delete().eq('habit_id', habit.id).eq('completed_date', today).eq('user_id', userId)
-      : await supabase.from('habit_logs').insert({ habit_id: habit.id, user_id: userId, completed_date: today });
-    if (mutation.error) {
-      setLogs(previousLogs); setHabits(previousHabits);
-      setRowErrors(current => ({ ...current, [habit.id]: 'Could not save. Try again.' }));
-      setPending(current => ({ ...current, [habit.id]: false })); return;
+      return {
+        ...h,
+        completedToday,
+        missedYesterday,
+        currentStreak: current,
+        bestStreak: best,
+      };
+    });
+  }, [habits, logs, restPasses, todayStr, yesterdayStr]);
+
+  const earnedPasses = useMemo(
+    () => habitStats.reduce((sum, h) => sum + Math.floor(h.bestStreak / 7), 0),
+    [habitStats]
+  );
+  const availablePasses = Math.max(0, earnedPasses - restPasses.length);
+
+  const completedDatesCount = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const l of logs) {
+      map[l.completed_date] = (map[l.completed_date] ?? 0) + 1;
     }
-    // Re-read persisted dates to reconcile stats and avoid trusting optimistic values.
-    const { data: savedLogs, error: readError } = await supabase.from('habit_logs').select('completed_date').eq('habit_id', habit.id).eq('user_id', userId);
-    if (readError) {
-      setRowErrors(current => ({ ...current, [habit.id]: 'Saved, but stats could not refresh. Reload to sync.' }));
+    return map;
+  }, [logs]);
+
+  const weeklyRate = useMemo(() => {
+    if (habits.length === 0) return 0;
+    let done = 0;
+    for (let i = 0; i < 7; i++) {
+      done += completedDatesCount[getLocalDateStr(-i)] ?? 0;
+    }
+    const rate = Math.round((done / (habits.length * 7)) * 100);
+    return Number.isFinite(rate) ? Math.min(100, rate) : 0;
+  }, [completedDatesCount, habits.length]);
+
+  const longestStreak = useMemo(
+    () => habitStats.reduce((m, h) => Math.max(m, h.bestStreak), 0),
+    [habitStats]
+  );
+
+  const bestHabitTitle = useMemo(() => {
+    if (habitStats.length === 0) return "";
+    return [...habitStats].sort((a, b) => b.currentStreak - a.currentStreak)[0]
+      .title;
+  }, [habitStats]);
+
+  const handleToggleHabit = async (habitId: string) => {
+    if (!userId) return;
+    const existing = logs.find(
+      (l) => l.habit_id === habitId && l.completed_date === todayStr
+    );
+
+    if (existing) {
+      setLogs((prev) => prev.filter((l) => l.id !== existing.id));
+      await supabase.from("habit_logs").delete().eq("id", existing.id);
     } else {
-      const freshStats = calculateStreaks((savedLogs ?? []).map(row => row.completed_date), today);
-      setHabits(current => current.map(item => item.id === habit.id ? { ...item, ...freshStats } : item));
-      const { error: updateError } = await supabase.from('habits').update(freshStats).eq('id', habit.id).eq('user_id', userId);
-      if (updateError) setRowErrors(current => ({ ...current, [habit.id]: 'Check-in saved; stats will sync on reload.' }));
+      const tempId = `temp-${Date.now()}`;
+      setLogs((prev) => [
+        ...prev,
+        {
+          id: tempId,
+          habit_id: habitId,
+          user_id: userId,
+          completed_date: todayStr,
+        },
+      ]);
+      const { data, error } = await supabase
+        .from("habit_logs")
+        .insert({ user_id: userId, habit_id: habitId, completed_date: todayStr })
+        .select()
+        .single();
+      if (error) {
+        setLogs((prev) => prev.filter((l) => l.id !== tempId));
+        setErrorMsg(error.message);
+      } else if (data) {
+        setLogs((prev) =>
+          prev.map((l) => (l.id === tempId ? (data as HabitLogRow) : l))
+        );
+      }
     }
-    setPending(current => ({ ...current, [habit.id]: false }));
+  };
+
+  const handleSpendRestPass = async (habitId: string) => {
+    if (!userId || availablePasses <= 0) return;
+    const { data, error } = await supabase
+      .from("rest_passes")
+      .insert({ user_id: userId, habit_id: habitId, pass_date: yesterdayStr })
+      .select()
+      .single();
+    if (error) {
+      setErrorMsg(error.message);
+    } else if (data) {
+      setRestPasses((prev) => [...prev, data as RestPassRow]);
+    }
+  };
+
+  const handleAddHabit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userId || !newTitle.trim()) return;
+    const { data, error } = await supabase
+      .from("habits")
+      .insert({ user_id: userId, title: newTitle.trim() })
+      .select()
+      .single();
+    if (error) {
+      setErrorMsg(error.message);
+    } else if (data) {
+      setHabits((prev) => [...prev, data as HabitRow]);
+      setNewTitle("");
+    }
+  };
+
+  const handleDeleteHabit = async (habitId: string) => {
+    setHabits((prev) => prev.filter((h) => h.id !== habitId));
+    setLogs((prev) => prev.filter((l) => l.habit_id !== habitId));
+    setRestPasses((prev) => prev.filter((p) => p.habit_id !== habitId));
+    await supabase.from("habits").delete().eq("id", habitId);
+  };
+
+  const upsertCheckIn = async (patch: {
+    water_glasses?: number;
+    mood?: MoodOption | null;
+    reflection_note?: string;
+  }) => {
+    if (!userId) return;
+    setSavingCheckIn(true);
+    const { error } = await supabase.from("daily_checkins").upsert(
+      {
+        user_id: userId,
+        checkin_date: todayStr,
+        water_glasses: patch.water_glasses ?? waterGlasses,
+        mood: patch.mood !== undefined ? patch.mood : mood,
+        reflection_note: patch.reflection_note ?? reflectionNote,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,checkin_date" }
+    );
+    if (error) setErrorMsg(error.message);
+    setSavingCheckIn(false);
+  };
+
+  const handleAddEvent = async (payload: {
+    event_date: string;
+    title: string;
+    category: EventCategory;
+    is_highlighted: boolean;
+  }) => {
+    if (!userId) return;
+    const { data, error } = await supabase
+      .from("planner_events")
+      .insert({ user_id: userId, ...payload })
+      .select()
+      .single();
+    if (error) {
+      setErrorMsg(error.message);
+    } else if (data) {
+      setEvents((prev) => [...prev, data as PlannerEventRow]);
+    }
+  };
+
+  const handleToggleEventComplete = async (ev: PlannerEventRow) => {
+    const next = !ev.is_completed;
+    setEvents((prev) =>
+      prev.map((item) =>
+        item.id === ev.id ? { ...item, is_completed: next } : item
+      )
+    );
+    await supabase
+      .from("planner_events")
+      .update({ is_completed: next })
+      .eq("id", ev.id);
+  };
+
+  const handleToggleEventHighlight = async (ev: PlannerEventRow) => {
+    const next = !ev.is_highlighted;
+    setEvents((prev) =>
+      prev.map((item) =>
+        item.id === ev.id ? { ...item, is_highlighted: next } : item
+      )
+    );
+    await supabase
+      .from("planner_events")
+      .update({ is_highlighted: next })
+      .eq("id", ev.id);
+  };
+
+  const handleDeleteEvent = async (id: string) => {
+    setEvents((prev) => prev.filter((item) => item.id !== id));
+    await supabase.from("planner_events").delete().eq("id", id);
+  };
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    router.replace("/login");
+  };
+
+  if (loading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f7f6f2]">
+        <p className="text-sm text-stone-500">Loading your workspace...</p>
+      </main>
+    );
   }
 
-  async function deleteHabit(habitId: string) {
-    const { error: deleteError } = await supabase.from('habits').delete().eq('id', habitId).eq('user_id', userId);
-    if (deleteError) setError(deleteError.message);
-    else { setHabits(current => current.filter(h => h.id !== habitId)); setLogs(current => current.filter(l => l.habit_id !== habitId)); }
-    setConfirmDelete(null);
-  }
+  const completedTodayCount = habitStats.filter((h) => h.completedToday).length;
 
-  async function signOut() { await supabase.auth.signOut(); window.location.assign('/login'); }
-  const completedCount = habits.filter(h => logs.some(l => l.habit_id === h.id && l.completed_date === today)).length;
+  return (
+    <main className="min-h-screen bg-[#f7f6f2] pb-16 pt-4 text-stone-900">
+      <FloatingNav
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        completedTodayCount={completedTodayCount}
+        totalHabits={habits.length}
+        availablePasses={availablePasses}
+        onSignOut={handleSignOut}
+      />
 
-  return <main className="min-h-screen">
-    <header className="border-b border-[#E5E5E0] bg-[#F9F9F7]">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 md:px-8">
-        <a href="/" className="text-[22px] font-semibold tracking-[-0.06em]">plot<span className="text-[#4A6741]">.</span></a>
-        <div className="flex items-center gap-5"><span className="hidden text-xs text-[#6B6B66] sm:inline">A little progress, every day.</span><button onClick={signOut} className="text-xs text-[#6B6B66] underline underline-offset-4 hover:text-[#1A1A1A]">Sign out</button></div>
-      </div>
-    </header>
+      <div className="mx-auto mt-8 max-w-5xl space-y-6 px-5">
+        {errorMsg && (
+          <div className="animate-plot-pop rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700">
+            {errorMsg}
+          </div>
+        )}
 
-    <div className="mx-auto max-w-6xl px-5 pb-20 pt-10 md:px-8 md:pt-14">
-      <div className="flex flex-col justify-between gap-6 border-b border-[#E5E5E0] pb-7 sm:flex-row sm:items-end">
-        <div><p className="text-[11px] uppercase tracking-[.16em] text-[#6B6B66]">Your personal garden</p><h1 className="mt-2 text-[34px] font-medium tracking-[-.055em]">Make room to grow.</h1><p className="mt-2 text-sm text-[#6B6B66]">{new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(`${today}T12:00:00`))}</p></div>
-        <div className="flex items-center gap-5 text-xs text-[#6B6B66]"><span><strong className="tabular-nums text-[#1A1A1A]">{habits.length}</strong> habits</span><span><strong className="tabular-nums text-[#1A1A1A]">{completedCount}</strong> completed today</span></div>
-      </div>
+        {activeTab === "today" && (
+          <div className="animate-plot-in space-y-6">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-stone-500">
+                Daily Practice
+              </p>
+              <h1 className="mt-1 text-2xl font-medium tracking-tight">
+                Make room to grow.
+              </h1>
+            </div>
 
-      <div className="mt-7 flex items-center justify-between gap-4">
-        <div className="inline-flex border border-[#E5E5E0] bg-white p-1" aria-label="Dashboard view">
-          <button onClick={() => setView('today')} className={`px-4 py-2 text-xs transition-colors ${view === 'today' ? 'bg-[#1A1A1A] text-white' : 'text-[#6B6B66] hover:text-[#1A1A1A]'}`}>Today</button>
-          <button onClick={() => setView('garden')} className={`px-4 py-2 text-xs transition-colors ${view === 'garden' ? 'bg-[#1A1A1A] text-white' : 'text-[#6B6B66] hover:text-[#1A1A1A]'}`}>Garden</button>
-        </div>
-        <span className="hidden text-[11px] uppercase tracking-[.12em] text-[#6B6B66] sm:inline">{view === 'today' ? 'Daily practice' : 'Growth over time'}</span>
-      </div>
-
-      {error && <p className="mt-5 border border-[#EBC9C6] bg-white px-4 py-3 text-sm text-[#D94F4F]" role="alert">{error}</p>}
-
-      {loading ? <div className="mt-7 space-y-3" aria-label="Loading habits"><div className="skeleton h-[76px]"/><div className="skeleton h-[76px]"/><div className="skeleton h-[76px]"/></div> : <>
-        <KoiPondScene habits={habits.map(habit => ({ id: habit.id, title: habit.title, current_streak: habit.current_streak, growth_stage: habit.growth_stage, completed: logs.some(log => log.habit_id === habit.id && log.completed_date === today) }))} onToggleHabit={id => { const habit = habits.find(item => item.id === id); if (habit) void toggleHabit(habit); }} pending={pending} />
-        {view === 'today' ? <section className="mt-7">
-          <div className="mb-3 grid grid-cols-[1fr_auto] items-center px-4 text-[10px] uppercase tracking-[.14em] text-[#6B6B66]"><span>Habit</span><span>Today</span></div>
-          {habits.length === 0 ? <div className="panel px-6 py-14 text-center"><h2 className="mt-4 text-lg font-medium tracking-[-.02em]">Your garden starts here.</h2><p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-[#6B6B66]">Add a habit below. Every completed day helps it grow.</p></div> : <div className="panel divide-y divide-[#E5E5E0]">
-            {habits.map(habit => { const done = logs.some(log => log.habit_id === habit.id && log.completed_date === today); return <div key={habit.id} className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-4 sm:px-5">
-              <div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#4A6741]"/><div className="min-w-0"><p className="truncate text-sm font-medium">{habit.title}</p><p className="mt-1 text-xs text-[#6B6B66]"><span className="tabular-nums">{habit.current_streak}</span> day streak <span className="px-1.5">·</span> {stageNames[habit.growth_stage]}</p>{rowErrors[habit.id] && <p className="mt-1 text-[11px] text-[#D94F4F]" role="status">{rowErrors[habit.id]}</p>}</div></div>
-              <div className="flex items-center gap-2"><button onClick={() => setConfirmDelete(habit.id)} className="btn-danger hidden text-xs sm:inline">Delete</button><button onClick={() => void toggleHabit(habit)} disabled={!!pending[habit.id]} aria-label={`${done ? 'Mark incomplete' : 'Mark complete'}: ${habit.title}`} aria-pressed={done} className={`flex h-9 min-w-24 items-center justify-center gap-2 border px-3 text-xs transition-colors ${done ? 'border-[#4A6741] bg-[#4A6741] text-white' : 'border-[#E5E5E0] bg-white text-[#1A1A1A] hover:border-[#4A6741]'}`}><span className={`h-2 w-2 rounded-full border ${done ? 'border-white bg-white' : 'border-[#A5A59D]'}`}/>{pending[habit.id] ? 'Saving' : done ? 'Done' : 'Complete'}</button></div>
-              {confirmDelete === habit.id && <div className="col-span-2 flex items-center justify-end gap-3 border-t border-[#E5E5E0] pt-3 text-xs"><span className="mr-auto text-[#6B6B66]">Delete this habit and its history?</span><button onClick={() => setConfirmDelete(null)} className="btn-secondary">Cancel</button><button onClick={() => void deleteHabit(habit.id)} className="btn-danger">Delete habit</button></div>}
-            </div>; })}
-          </div>}
-        </section> : <section className="mt-7">
-          {habits.length === 0 ? <div className="panel px-6 py-14 text-center"><h2 className="mt-4 text-lg font-medium">Nothing planted yet.</h2><p className="mt-2 text-sm text-[#6B6B66]">Add your first habit to start your garden.</p></div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {habits.map(habit => <article key={habit.id} className="panel flex min-h-[260px] flex-col p-5">
-              <div className="flex items-start justify-between"><div><p className="text-[10px] uppercase tracking-[.14em] text-[#6B6B66]">{habit.plant_type}</p><h2 className="mt-1 text-base font-medium">{habit.title}</h2></div><button onClick={() => setConfirmDelete(habit.id)} className="btn-danger text-xs">Delete</button></div>
-              <div className="my-5 border-y border-[#E5E5E0] py-4"><p className="text-xs leading-5 text-[#6B6B66]">Pond flower · {stageNames[habit.growth_stage]}</p></div>
-              <div className="flex items-end justify-between"><div><p className="text-[10px] uppercase tracking-[.12em] text-[#6B6B66]">Current streak</p><p className="mt-1 text-2xl font-medium tabular-nums">{habit.current_streak}<span className="ml-1 text-xs font-normal text-[#6B6B66]">days</span></p></div><div className="text-right"><p className="text-[10px] uppercase tracking-[.12em] text-[#6B6B66]">Best</p><p className="mt-1 text-sm tabular-nums">{habit.longest_streak} days</p></div></div>
-              <div className="mt-4"><div className="mb-2 flex justify-between text-[10px] text-[#6B6B66]"><span>{stageNames[habit.growth_stage]}</span><span>{habit.growth_stage === 3 ? 'Fully grown' : `${nextStageProgress(habit.current_streak)}% to next stage`}</span></div><div className="h-[3px] w-full bg-[#EEEEEA]"><div className="h-full bg-[#4A6741] transition-[width] duration-150" style={{ width: `${nextStageProgress(habit.current_streak)}%` }}/></div></div>
-              {confirmDelete === habit.id && <div className="mt-4 flex items-center justify-between border-t border-[#E5E5E0] pt-3 text-xs"><span className="text-[#6B6B66]">Delete habit?</span><div className="flex gap-2"><button onClick={() => setConfirmDelete(null)} className="btn-secondary">Cancel</button><button onClick={() => void deleteHabit(habit.id)} className="btn-danger">Confirm</button></div></div>}
-            </article>)}
-          </div>}
-        </section>}
-      </>}
-
-      <section className="mt-10 border-t border-[#E5E5E0] pt-7">
-        <div className="mb-4"><p className="text-[10px] uppercase tracking-[.15em] text-[#6B6B66]">Add to your garden</p><h2 className="mt-1 text-lg font-medium tracking-[-.02em]">Plant a new habit</h2></div>
-        <form onSubmit={addHabit} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_auto]">
-          <label className="sr-only" htmlFor="habit-title">Habit title</label><input id="habit-title" className="field" placeholder="e.g. Read for 20 minutes" maxLength={60} required value={title} onChange={e=>setTitle(e.target.value)}/>
-          <label className="sr-only" htmlFor="plant-type">Plant type</label><select id="plant-type" className="field" value={plantType} onChange={e=>setPlantType(e.target.value as PlantType)}>{plantNames.map(name=><option key={name} value={name}>{name[0].toUpperCase()+name.slice(1)}</option>)}</select>
-          <button className="btn-primary" disabled={adding || !title.trim()}>{adding ? 'Adding…' : 'Add habit'}</button>
-        </form>
-        <p className="mt-3 text-[11px] text-[#6B6B66]">Keep it small. Consistency is what makes it grow.</p>
-      </section>
-      <footer className="mt-16 flex justify-between border-t border-[#E5E5E0] pt-4 text-[10px] uppercase tracking-[.12em] text-[#8A8A84]"><span>Plot / Daily practice</span><span className="tabular-nums">{today}</span></footer>
-    </div>
-  </main>;
-}
+            <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+              <div className="flex items-center justify-between border-b border-stone-100 px-5 py-3">
+                <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone-500">
+                  Habits
+                </span>
+                <span className="text-[11px
