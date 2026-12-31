@@ -1,36 +1,80 @@
-'use client';
-import Link from 'next/link';
-import { FormEvent, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import AuthShell from "@/components/AuthShell";
+import { Icon } from "@/components/icons";
+import { createClient } from "@/lib/supabase/client";
 
 export default function SignupPage() {
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
-  const [error, setError] = useState(''); const [message, setMessage] = useState(''); const [loading, setLoading] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+
   async function submit(e: FormEvent) {
-    e.preventDefault(); setError(''); setMessage(''); setLoading(true);
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    setLoading(true);
     try {
       const supabase = createClient();
-      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${window.location.origin}/` } });
-      if (error) throw error;
-      if (data.session) window.location.assign('/');
-      else setMessage('Check your email for a confirmation link, then sign in.');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create account.'); }
-    finally { setLoading(false); }
+      const { data, error: authError } = await supabase.auth.signUp({
+        email: email.trim(), password, options: { emailRedirectTo: `${window.location.origin}/` },
+      });
+      if (authError) throw authError;
+      if (data.session) window.location.assign("/");
+      else setMessage("Check your email for a confirmation link, then sign in.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to create account.");
+    } finally {
+      setLoading(false);
+    }
   }
-  return <main className="min-h-screen flex items-center justify-center px-5 py-12">
-    <section className="w-full max-w-[390px]">
-      <Link href="/" className="text-[22px] font-semibold tracking-[-0.06em]">plot<span className="text-[#4A6741]">.</span></Link>
-      <p className="mt-12 text-[11px] uppercase tracking-[.16em] text-[#6B6B66]">Start growing</p>
-      <h1 className="mt-2 text-[28px] font-medium tracking-[-.04em]">Create your account.</h1>
-      <p className="mt-2 text-sm text-[#6B6B66]">Build something that lasts.</p>
-      <form onSubmit={submit} className="mt-9 space-y-4">
-        <label className="block text-xs text-[#6B6B66]">Email<input className="field mt-2" type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} /></label>
-        <label className="block text-xs text-[#6B6B66]">Password<input className="field mt-2" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} /><span className="mt-1 block text-[11px]">Use at least 8 characters.</span></label>
-        {error && <p className="text-sm text-[#D94F4F]" role="alert">{error}</p>}
-        {message && <p className="text-sm text-[#4A6741]" role="status">{message}</p>}
-        <button className="btn-primary w-full mt-2" disabled={loading}>{loading ? 'Creating account…' : 'Create account'}</button>
+
+  return (
+    <AuthShell
+      kicker="Start growing"
+      title="Create your account."
+      description="One calm home for your days, your money, your goals and the small rituals that hold them together. Build something that lasts."
+      footer={<>Already have an account? <Link href="/login" className="link-arrow ml-1 align-baseline"><span>Sign in</span><Icon name="arrowRight" className="h-3.5 w-3.5" /></Link></>}
+    >
+      <form onSubmit={submit} className="mt-7 space-y-4" noValidate>
+        <label className="block">
+          <span className="field-label">Email</span>
+          <input className="field" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label className="block">
+          <span className="field-label">Password</span>
+          <input className="field" type="password" autoComplete="new-password" minLength={8} required placeholder="At least 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <span className="mt-1.5 block text-[11px] font-medium text-muted">Use at least 8 characters.</span>
+        </label>
+
+        {error ? (
+          <p role="alert" className="animate-plot-pop flex items-start gap-2 rounded-2xl border border-line bg-recessed/60 px-3.5 py-3 text-[12.5px] font-medium leading-relaxed text-ink">
+            <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "var(--danger)" }} />
+            <span>{error}</span>
+          </p>
+        ) : null}
+        {message ? (
+          <p role="status" className="animate-plot-pop flex items-start gap-2 rounded-2xl border border-line bg-accent-soft/60 px-3.5 py-3 text-[12.5px] font-medium leading-relaxed text-ink">
+            <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+            <span>{message}</span>
+          </p>
+        ) : null}
+
+        <button type="submit" className="btn btn-primary mt-2 w-full !py-3" disabled={loading}>
+          {loading ? <><Icon name="rotate" className="spin-slow h-4 w-4" />Creating account…</> : <>Create account<Icon name="arrowRight" className="h-4 w-4" /></>}
+        </button>
       </form>
-      <p className="mt-6 text-sm text-[#6B6B66]">Already have an account? <Link className="text-[#1A1A1A] underline underline-offset-4" href="/login">Sign in</Link></p>
-    </section>
-  </main>;
+
+      <div className="mt-6 flex items-start gap-2.5 rounded-2xl border border-dashed border-line bg-recessed/30 px-3.5 py-3">
+        <Icon name="sparkles" className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+        <p className="text-[11.5px] font-medium leading-relaxed text-muted">
+          Want to look first? <Link href="/?preview=1" className="font-semibold text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:text-accent">Explore the local preview</Link> — no account needed.
+        </p>
+      </div>
+    </AuthShell>
+  );
 }

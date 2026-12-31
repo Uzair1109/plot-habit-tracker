@@ -9,7 +9,7 @@ export async function middleware(request: NextRequest) {
   const supabase = createServerClient(url, key, {
     cookies: {
       getAll: () => request.cookies.getAll(),
-     setAll(cookiesToSet: { name: string; value: string; options?: Record<string, unknown> }[]) {
+    setAll(cookiesToSet: Array<{ name: string; value: string; options?: Record<string, unknown> }>) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
         response = NextResponse.next({ request });
         cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
@@ -18,7 +18,8 @@ export async function middleware(request: NextRequest) {
   });
   const { data: { user } } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
-  if (!user && path === '/') {
+  const isLocalPreview = path === '/' && request.nextUrl.searchParams.get('preview') === '1';
+  if (!user && path === '/' && !isLocalPreview) {
     const login = request.nextUrl.clone(); login.pathname = '/login'; return NextResponse.redirect(login);
   }
   if (user && (path === '/login' || path === '/signup')) {
