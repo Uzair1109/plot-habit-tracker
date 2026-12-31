@@ -48,8 +48,8 @@ export default function FocusTimer() {
         aria-label="Open focus timer"
         className="fixed bottom-5 left-5 z-50 flex h-10 items-center gap-2 rounded-full border border-stone-200 bg-white px-4 text-xs font-medium tracking-wide text-stone-700 shadow-sm transition-colors hover:border-stone-400"
       >
-        <span className={h-2 w-2 rounded-full } />
-        {running ? ${mins}: : "Focus"}
+        <span className={`h-2 w-2 rounded-full ${running ? "bg-emerald-500 animate-pulse" : "bg-stone-400"}`} />
+        {running ? `${mins}:${secs}` : "Focus"}
       </button>
 
       {open && (
@@ -94,7 +94,11 @@ export default function FocusTimer() {
                 key={p.label}
                 type="button"
                 onClick={() => selectPreset(p.seconds)}
-                className={ounded-full px-3 py-1 text-xs font-medium transition-colors }
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  duration === p.seconds
+                    ? "bg-stone-900 text-white"
+                    : "border border-stone-200 text-stone-600 hover:border-stone-400"
+                }`}
               >
                 {p.label}
               </button>
