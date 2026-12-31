@@ -24,7 +24,7 @@ export default function KpiStrip() {
   }, []);
 
   return (
-    <div className="animate-plot-in mx-auto mt-20 mb-2 grid max-w-3xl grid-cols-3 gap-3 px-4">
+    <div className="animate-plot-in mx-auto pt-20 pb-2 grid max-w-3xl grid-cols-3 gap-3 px-4">
       <div className="rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
         <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone-400">
           Today
