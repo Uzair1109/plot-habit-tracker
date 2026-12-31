@@ -29,7 +29,7 @@ export default function KpiStrip() {
         <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-stone-400">
           Today
         </p>
-        <p className="mt-1 text-sm font-medium text-stone-900">{dateLabel || "—"}</p>
+        <p className="mt-1 text-sm font-medium text-stone-900">{dateLabel || "-"}</p>
       </div>
 
       <div className="rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
