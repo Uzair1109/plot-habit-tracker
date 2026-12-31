@@ -121,3 +121,16 @@ button {
 button:active {
   transform: scale(0.98);
 }
+
+/* Fix white divider line in habit list & progress bar fill in dark mode */
+html.dark .divide-stone-100 > *,
+html.dark .divide-stone-200 > *,
+html.dark .divide-y > *,
+html.dark ul > li,
+html.dark hr {
+  border-color: #2f2e2b !important;
+}
+
+html.dark .plot-progress-fill {
+  background-color: #f0eee9 !important;
+}
