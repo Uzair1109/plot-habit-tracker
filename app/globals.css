@@ -89,3 +89,35 @@ html.dark nav a.bg-stone-900 {
   background-color: #f0eee9 !important;
   color: #141413 !important;
 }
+
+/* Warm editorial layered canvas (light mode) */
+body,
+main {
+  background-color: #f3f2ed;
+  color: #1c1917;
+}
+
+/* Smooth subtle motion for tab views & cards */
+@keyframes plotFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-plot-in {
+  animation: plotFadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Tactile button feel */
+button {
+  transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+button:active {
+  transform: scale(0.98);
+}
