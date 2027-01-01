@@ -9,6 +9,7 @@ import type {
   TimerSettings, TransactionType, VisionItem,
 } from "@/lib/types";
 import { getLocalDateStr } from "@/lib/dates";
+import { cleanDisplayName, resolveDisplayName } from "@/lib/display-name";
 import { buildHabitStats } from "@/lib/habit-stats";
 import {
   addBlock, addTask, deleteTask, ensureHabitMeta, incrementWorkout, removeHabitMeta, toggleHabitFavorite,
@@ -47,6 +48,8 @@ export default function PlotApp() {
   const [activeTab, setActiveTab] = useState<PlotTab>("day");
   const [themeOpen, setThemeOpen] = useState(false);
   const [bootMode, setBootMode] = useState<BootMode | null>(null);
+  /** Account fallback name (auth metadata → email prefix); only used until a custom name is saved. */
+  const [accountName, setAccountName] = useState("");
 
   const supabaseRef = useRef<SupabaseClient | null>(null);
   const localModeRef = useRef(true);
@@ -60,9 +63,24 @@ export default function PlotApp() {
   const core = usePlotCore(notify, setErrorMsg);
 
   const loading = usePlotBoot({
-    core, configure, hydrateWorkspace, replace: (href) => router.replace(href), setErrorMsg, setMode: setBootMode,
+    core, configure, hydrateWorkspace, replace: (href) => router.replace(href), setErrorMsg, setMode: setBootMode, setAuthName: setAccountName,
     refs: { supabaseRef, localModeRef, userIdRef, checkinTableRef },
   });
+
+  const displayName = useMemo(() => resolveDisplayName(workspace?.profile, accountName), [accountName, workspace?.profile]);
+
+  const handleSaveDisplayName = (raw: string) => {
+    const next = cleanDisplayName(raw);
+    updateWorkspace((prev) => ({ ...prev, profile: { ...prev.profile, name: next, nameIsCustom: true } }));
+    // Mirror to Supabase auth metadata when signed in so the name can follow the account to other devices.
+    const client = supabaseRef.current;
+    if (!localModeRef.current && client) {
+      void client.auth.updateUser({ data: { display_name: next } }).then(({ error }) => {
+        if (error) setErrorMsg("Display name saved in your workspace, but the account profile could not be updated. It still greets you correctly on this device.");
+      });
+    }
+    notify(next ? `Saved — you’ll be greeted as ${next}.` : "Name cleared — your greeting stays a simple hello.");
+  };
 
   const habitStats = useMemo(() => (workspace
     ? buildHabitStats(workspace, core.habits, core.logs, core.restPasses, todayStr)
@@ -243,6 +261,7 @@ export default function PlotApp() {
           {activeTab === "day" ? (
             <DayView
               workspace={workspace} habitStats={habitStats} logs={core.logs} todayStr={todayStr}
+              displayName={displayName} onSaveDisplayName={handleSaveDisplayName}
               onToggleHabit={handleToggleHabit} onUpdateDaily={handleUpdateDaily} onToggleSupplement={handleToggleSupplement}
               onAddTask={handleAddTask} onToggleTask={handleToggleTask} onDeleteTask={handleDeleteTask} onAddBlock={handleAddBlock}
               onOpenTimer={() => setActiveTab("timer")} onGoTab={(tab) => setActiveTab(tab)}
@@ -305,6 +324,7 @@ export default function PlotApp() {
       <ThemeStudio
         open={themeOpen} onClose={() => setThemeOpen(false)} theme={theme}
         selectPalette={selectPalette} toggleDark={toggleDark} setCustom={setCustom} resetCustom={resetCustom}
+        displayName={displayName} onSaveDisplayName={handleSaveDisplayName}
       />
       <ToastHost toast={toast} onDismiss={dismissToast} />
       <ConfettiOverlay burst={burst} />

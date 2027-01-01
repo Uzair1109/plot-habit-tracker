@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DailyTracker, HabitLogRow, HabitStat, Priority, TaskCategory, WorkspaceData } from "@/lib/types";
 import {
   addDays, formatCurrency, formatLongDate, getWeekDays, monthKey, shiftMonthKey,
 } from "@/lib/dates";
 import { emptyDaily } from "@/lib/defaults";
+import { cleanDisplayName } from "@/lib/display-name";
 import { Icon } from "../icons";
 import { PageHeading, Panel, PopNumber } from "../ui";
 import { CategoryCard, FocusCard } from "./day/FocusCards";
@@ -28,10 +29,12 @@ function daysInMonthKey(key: string): number {
 }
 
 export default function DayView({
-  workspace, habitStats, logs, todayStr, onToggleHabit, onUpdateDaily, onToggleSupplement,
+  workspace, habitStats, logs, todayStr, displayName, onSaveDisplayName, onToggleHabit, onUpdateDaily, onToggleSupplement,
   onAddTask, onToggleTask, onDeleteTask, onAddBlock, onOpenTimer, onGoTab,
 }: {
   workspace: WorkspaceData; habitStats: HabitStat[]; logs: HabitLogRow[]; todayStr: string;
+  /** Effective display name (custom → account fallback → empty). */
+  displayName: string; onSaveDisplayName: (name: string) => void;
   onToggleHabit: (id: string) => void; onUpdateDaily: (date: string, patch: Partial<DailyTracker>) => void;
   onToggleSupplement: (stepId: string, date: string) => void;
   onAddTask: (input: { title: string; dueDate: string; category: TaskCategory; priority: Priority }) => void;
@@ -54,8 +57,60 @@ export default function DayView({
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const name = workspace.profile.name.trim();
-  const greetingTitle = name ? `${greeting}, ${name}.` : `${greeting}.`;
+
+  // Inline display-name editor: Enter or the check saves, Escape or the x cancels, leaving the field saves too.
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(displayName);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const finishNameRef = useRef(false);
+  useEffect(() => { if (!editingName) setNameDraft(displayName); }, [displayName, editingName]);
+  useEffect(() => {
+    if (!editingName) return;
+    const input = nameInputRef.current;
+    if (input) { input.focus(); input.select(); }
+  }, [editingName]);
+  const startNameEdit = () => { finishNameRef.current = false; setNameDraft(displayName); setEditingName(true); };
+  const finishNameEdit = (next: string | null) => {
+    if (finishNameRef.current) return;
+    finishNameRef.current = true;
+    setEditingName(false);
+    if (next !== null) onSaveDisplayName(cleanDisplayName(next));
+  };
+  const greetingTitle = editingName ? (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1.5 align-middle"
+      onBlur={(e) => {
+        if (finishNameRef.current) return;
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        finishNameEdit(nameDraft);
+      }}>
+      {displayName ? <span>{greeting},</span> : null}
+      <span className="inline-flex items-center gap-1.5 align-middle">
+        <input ref={nameInputRef} value={nameDraft} onChange={(e) => setNameDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); finishNameEdit(nameDraft); }
+            else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finishNameEdit(null); }
+          }}
+          placeholder="Your name" aria-label="Display name" maxLength={40} autoComplete="off" spellCheck={false} className="greet-input" />
+        <button type="button" onClick={() => finishNameEdit(nameDraft)} aria-label="Save display name" title="Save name" className="btn btn-primary btn-icon !h-8 !w-8"><Icon name="check" className="h-3.5 w-3.5" strokeWidth={2.4} /></button>
+        <button type="button" onClick={() => finishNameEdit(null)} aria-label="Cancel name edit" title="Cancel" className="btn btn-soft btn-icon !h-8 !w-8"><Icon name="x" className="h-3.5 w-3.5" /></button>
+      </span>
+    </span>
+  ) : displayName ? (
+    <span>
+      {greeting},{" "}
+      <button type="button" onClick={startNameEdit} className="greet-name-btn" title="Edit display name" aria-label={`Edit display name, currently ${displayName}`}>
+        <span>{displayName}.</span>
+        <Icon name="pencil" className="greet-pencil h-[0.4em] w-[0.4em] self-center" />
+      </button>
+    </span>
+  ) : (
+    <span>
+      {greeting}.
+      <button type="button" onClick={startNameEdit} className="greet-add-btn ml-1" title="Add your name" aria-label="Add display name">
+        <Icon name="pencil" className="h-4 w-4" />
+      </button>
+    </span>
+  );
 
   const kpis = useMemo<Kpi[]>(() => {
     const thisMonth = monthKey(todayStr), prevMonth = shiftMonthKey(thisMonth, -1);
@@ -99,7 +154,7 @@ export default function DayView({
 
   return (
     <div className="animate-plot-in">
-      <PageHeading kicker={formatLongDate(todayStr)} title={greetingTitle} description={workspace.profile.intention || undefined} />
+      <PageHeading kicker={formatLongDate(todayStr)} title={greetingTitle} description={workspace.profile.intention || undefined} plainTitle />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-line bg-surface p-1.5 shadow-[var(--shadow-card)]">

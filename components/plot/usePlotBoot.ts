@@ -5,6 +5,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createDemoCore, type DemoCore } from "@/lib/demo-core";
 import { createEmptyWorkspace, createSeedWorkspace, emptyDaily } from "@/lib/defaults";
 import { getLocalDateStr } from "@/lib/dates";
+import { cleanDisplayName } from "@/lib/display-name";
 import { createOptionalClient } from "@/lib/supabase/client";
 import type {
   DailyCheckinRow, HabitLogRow, HabitRow, MoodOption, PlannerEventRow, RestPassRow, WorkspaceData,
@@ -28,10 +29,15 @@ function tidyName(value: string): string {
     .slice(0, 40);
 }
 
-/** The signed-in user's real name: auth metadata first, then a tidied email prefix, else empty. */
+/**
+ * Account-derived fallback name (used only until the user saves their own):
+ * auth metadata `display_name` (kept verbatim) → `full_name` / other name fields → tidied email prefix → empty.
+ */
 export function displayNameFromUser(user: Pick<User, "email" | "user_metadata">): string {
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
-  for (const key of ["full_name", "name", "display_name", "preferred_name", "user_name"]) {
+  const chosen = meta.display_name;
+  if (typeof chosen === "string" && chosen.trim()) return cleanDisplayName(chosen);
+  for (const key of ["full_name", "name", "preferred_name", "user_name"]) {
     const value = meta[key];
     if (typeof value === "string" && value.trim()) return tidyName(value);
   }
@@ -52,6 +58,8 @@ interface BootArgs {
   replace: (href: string) => void;
   setErrorMsg: (message: string | null) => void;
   setMode: (mode: BootMode) => void;
+  /** Account-derived fallback display name (auth metadata / email prefix). Empty in preview and local mode. */
+  setAuthName: (name: string) => void;
   refs: BootRefs;
 }
 
@@ -65,7 +73,7 @@ export function usePlotBoot(args: BootArgs): boolean {
     if (bootedRef.current) return;
     bootedRef.current = true;
     const boot = async () => {
-      const { core, configure, hydrateWorkspace, replace, setErrorMsg, setMode, refs } = argsRef.current;
+      const { core, configure, hydrateWorkspace, replace, setErrorMsg, setMode, setAuthName, refs } = argsRef.current;
       const preview = new URLSearchParams(window.location.search).get("preview") === "1";
       const client = preview ? null : createOptionalClient();
       refs.supabaseRef.current = client;
@@ -81,6 +89,7 @@ export function usePlotBoot(args: BootArgs): boolean {
         core.hydrate(demoCore, { supabase: null, userId, localMode: true, passesTable: true, eventsTable: true });
         configure({ supabase: null, userId, cloudWorkspace: false });
         hydrateWorkspace(previewWorkspace);
+        setAuthName("");
         setMode("preview");
         setLoading(false);
         return;
@@ -97,6 +106,7 @@ export function usePlotBoot(args: BootArgs): boolean {
         core.hydrate(localCore, { supabase: null, userId, localMode: true, passesTable: true, eventsTable: true });
         configure({ supabase: null, userId, cloudWorkspace: false });
         hydrateWorkspace(localWorkspace);
+        setAuthName("");
         setMode("local");
         setLoading(false);
         return;
@@ -144,8 +154,9 @@ export function usePlotBoot(args: BootArgs): boolean {
             },
           };
         }
-        // Greet people by their own name, never a placeholder from the sample data.
-        workspaceData = { ...workspaceData, profile: { ...workspaceData.profile, name: displayNameFromUser(user) } };
+        // The saved workspace holds the user's custom name only; the account name stays a fallback so
+        // editing the display name is never overwritten by the email prefix on the next load.
+        setAuthName(displayNameFromUser(user));
 
         // Devices that had no planner table yet stored a local fallback; never seed it with demo events.
         const fallbackEvents = stripSeedEvents(loadFallback<PlannerEventRow[]>(`events:${userId}`, []));

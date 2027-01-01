@@ -149,6 +149,34 @@ img { max-width: 100%; display: block; }
 .field-prefix { padding-left: 2.25rem; }
 .field-icon { padding-left: 2.35rem; padding-right: 2.35rem; }
 .field-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .38rem; }
+
+/* Inline display-name editor inside the Day greeting. Inherits the serif heading, tinted with palette tokens. */
+.greet-name-btn {
+  display: inline; color: inherit; cursor: pointer; border-radius: 10px;
+  text-decoration: underline 2px transparent; text-underline-offset: .14em;
+  transition: text-decoration-color 180ms ease;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.greet-name-btn:hover { text-decoration-color: color-mix(in srgb, var(--accent) 52%, transparent); }
+.greet-name-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; text-decoration-color: var(--accent); }
+.greet-pencil { display: inline-block; vertical-align: middle; margin-left: .3em; opacity: 0; transition: opacity 160ms ease; }
+.greet-name-btn:hover .greet-pencil, .greet-name-btn:focus-visible .greet-pencil { opacity: .78; }
+@media (hover: none) { .greet-pencil { opacity: .55; } }
+.greet-add-btn {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  width: 2.05rem; height: 2.05rem; border-radius: 999px; color: var(--muted); background: transparent; opacity: .72;
+  transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+.greet-add-btn:hover, .greet-add-btn:focus-visible { background: var(--recessed); color: var(--ink); opacity: 1; }
+.greet-input {
+  font-family: inherit; font-size: .86em; font-weight: inherit; letter-spacing: inherit; line-height: 1.12; color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 94%, var(--recessed));
+  border: 1.5px solid var(--accent); border-radius: 12px; padding: .07em .3em .11em; margin: 0 .08em;
+  width: min(46vw, 10ch); min-width: 4.5ch; max-width: 260px; outline: none;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+.greet-input::placeholder { color: color-mix(in srgb, var(--muted) 78%, transparent); }
 textarea.field { resize: vertical; min-height: 82px; }
 
 .chip {

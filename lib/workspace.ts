@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createEmptyWorkspace, createSeedWorkspace, DEFAULT_TIMER, emptyDaily, SEED_IDS } from "./defaults";
+import { createEmptyWorkspace, createSeedWorkspace, DEFAULT_TIMER, emptyDaily, SEED_IDS, SEED_PROFILE } from "./defaults";
+import { cleanDisplayName } from "./display-name";
 import type { DemoCore } from "./demo-core";
 import type { WorkspaceData } from "./types";
 
@@ -42,13 +43,30 @@ function stripSeedWorkspace(raw: Partial<WorkspaceData>): Partial<WorkspaceData>
   out.vision = list(raw.vision, (v) => SEED.vision.has(v.id));
   out.financeHistory = [];
   out.monthlyBudget = raw.monthlyBudget === 42000 && (hadSeedTx || hadSeedHistory) ? 0 : raw.monthlyBudget;
-  out.profile = { name: "", intention: "" };
+  out.profile = stripSeedProfile(raw.profile);
   out.monthStats = stripSeedMonthStats(raw.monthStats);
   out.habitMeta = stripSeedHabitMeta(raw.habitMeta);
   out.daily = stripSeedDaily(raw.daily);
   out.routines = stripSeedRoutines(raw.routines);
   out.routineLog = stripSeedRoutineLog(raw.routineLog, out.routines);
   return out;
+}
+
+/**
+ * Keeps the user's own display name and intention; only the sample profile is peeled away.
+ * A name the user explicitly saved (`nameIsCustom`) is always kept — even if it happens to match the sample name.
+ * Older builds autosaved the auth-derived name here without the flag; that stays unflagged so the live account
+ * fallback wins in `resolveDisplayName`.
+ */
+function stripSeedProfile(profile: WorkspaceData["profile"] | undefined): WorkspaceData["profile"] {
+  const name = cleanDisplayName(profile?.name ?? "");
+  const intention = (profile?.intention ?? "").trim();
+  const isSeedIntention = intention === SEED_PROFILE.intention;
+  if (profile?.nameIsCustom) {
+    return { name, intention: isSeedIntention ? "" : intention, nameIsCustom: true };
+  }
+  if (name === SEED_PROFILE.name || isSeedIntention) return { name: "", intention: "", nameIsCustom: false };
+  return { name, intention, nameIsCustom: false };
 }
 
 function stripSeedMonthStats(stats: WorkspaceData["monthStats"] | undefined): WorkspaceData["monthStats"] | undefined {

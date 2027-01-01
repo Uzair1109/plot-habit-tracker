@@ -12,6 +12,9 @@ export const DEFAULT_TIMER: TimerSettings = {
   workoutWorkSec: 40, workoutRestSec: 20, workoutRounds: 8, sound: "chime", autoStartBreaks: true, autoStartWork: false,
 };
 
+/** The preview seed's profile. Real accounts never keep these values. */
+export const SEED_PROFILE = { name: "Aarav", intention: "Make room for steady, unhurried progress." };
+
 /** Ids that only ever belong to the preview seed. Anything a real user creates uses `uid()`. */
 export const SEED_IDS = {
   tasks: Array.from({ length: 9 }, (_, i) => `task-${i + 1}`),
@@ -51,7 +54,7 @@ export function createEmptyWorkspace(): WorkspaceData {
   ];
   return {
     version: 2,
-    profile: { name: "", intention: "" },
+    profile: { name: "", intention: "", nameIsCustom: false },
     tasks: [], blocks: [], daily: {}, goals: [], transactions: [], monthlyBudget: 0, financeHistory: [],
     routines, routineLog: {}, weights: [], prs: [], timer: { ...DEFAULT_TIMER }, vision: [], habitMeta: {}, monthStats: {},
   };
@@ -252,7 +255,7 @@ export function createSeedWorkspace(): WorkspaceData {
   ];
   return {
     version: 2,
-    profile: { name: "Aarav", intention: "Make room for steady, unhurried progress." },
+    profile: { ...SEED_PROFILE },
     tasks, blocks, daily, goals, transactions, monthlyBudget: 42000, financeHistory, routines, routineLog,
     weights, prs, timer, vision, habitMeta,
     monthStats: {

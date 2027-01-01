@@ -79,7 +79,8 @@ export interface MonthlyStat { workouts: number; learningHours: number; booksFin
 
 export interface WorkspaceData {
   version: 2;
-  profile: { name: string; intention: string };
+  /** `name` is the user's custom display name; `nameIsCustom` is true once they saved it (empty then means "no name"). */
+  profile: { name: string; intention: string; nameIsCustom?: boolean };
   tasks: TaskItem[];
   blocks: TimeBlock[];
   daily: Record<string, DailyTracker>;

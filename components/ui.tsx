@@ -11,8 +11,8 @@ export function Panel({ className = "", flat = false, ...props }: HTMLAttributes
 }
 
 export function PageHeading({
-  kicker, title, description, actions,
-}: { kicker: string; title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
+  kicker, title, description, actions, plainTitle = false,
+}: { kicker: string; title: ReactNode; description?: ReactNode; actions?: ReactNode; plainTitle?: boolean }) {
   return (
     <header className="mb-5 flex flex-col gap-4 lg:mb-7 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0 max-w-3xl">
@@ -21,7 +21,8 @@ export function PageHeading({
           {kicker}
         </p>
         <h1 className="font-serif text-[clamp(2.05rem,4.2vw,3.35rem)] leading-[1.02] tracking-[-0.035em] text-ink">
-          <span className="reveal-mask"><span>{title}</span></span>
+          {/* `plainTitle` skips the overflow-hidden reveal mask so inline controls inside the title keep their focus ring. */}
+          {plainTitle ? title : <span className="reveal-mask"><span>{title}</span></span>}
         </h1>
         {description ? <p className="mt-3 max-w-2xl text-[13.5px] leading-relaxed text-muted">{description}</p> : null}
       </div>

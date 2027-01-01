@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   CUSTOM_FIELDS, PALETTES, type CustomThemeKey, type PaletteId, type ThemeState,
 } from "@/lib/theme";
+import { DISPLAY_NAME_MAX } from "@/lib/display-name";
 import { Icon } from "./icons";
 import { IconButton, Toggle, cx } from "./ui";
 
@@ -15,9 +16,14 @@ interface ThemeStudioProps {
   toggleDark: () => void;
   setCustom: (key: CustomThemeKey, value: string | null) => void;
   resetCustom: () => void;
+  /** Current effective display name shown in the Day greeting. */
+  displayName: string;
+  onSaveDisplayName: (name: string) => void;
 }
 
-export default function ThemeStudio({ open, onClose, theme, selectPalette, toggleDark, setCustom, resetCustom }: ThemeStudioProps) {
+export default function ThemeStudio({ open, onClose, theme, selectPalette, toggleDark, setCustom, resetCustom, displayName, onSaveDisplayName }: ThemeStudioProps) {
+  const [nameDraft, setNameDraft] = useState(displayName);
+  useEffect(() => { if (open) setNameDraft(displayName); }, [displayName, open]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -26,6 +32,8 @@ export default function ThemeStudio({ open, onClose, theme, selectPalette, toggl
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = previous; };
   }, [open, onClose]);
+
+  const saveName = (e: React.FormEvent) => { e.preventDefault(); onSaveDisplayName(nameDraft); };
 
   const isDark = theme.dark || theme.palette === "moss";
   const customCount = Object.keys(theme.custom).length;
@@ -46,6 +54,21 @@ export default function ThemeStudio({ open, onClose, theme, selectPalette, toggl
         </header>
 
         <div className="no-bar flex-1 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">
+          <form onSubmit={saveName} className="mb-5 rounded-[18px] border border-line bg-recessed/35 p-4 sm:mb-6 sm:p-5" aria-label="Profile">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <label htmlFor="profile-display-name" className="min-w-0 flex-1">
+                <span className="eyebrow mb-1.5 block">Profile · Display name</span>
+                <input id="profile-display-name" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)}
+                  placeholder="Your name" maxLength={DISPLAY_NAME_MAX} autoComplete="nickname" spellCheck={false}
+                  className="field font-serif !text-[1.25rem] tracking-[-0.015em]" />
+              </label>
+              <button type="submit" className="btn btn-soft shrink-0"><Icon name="check" className="h-3.5 w-3.5" />Save name</button>
+            </div>
+            <p className="mt-2 text-[11px] font-medium leading-relaxed text-muted">
+              Greets you as “{displayName ? `Good morning, ${displayName}.` : "Good morning."}” on the Day page. Leave it blank to drop the name. Saves with your workspace and, when signed in, your account.
+            </p>
+          </form>
+
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <div className="mb-3 flex items-center justify-between gap-3">

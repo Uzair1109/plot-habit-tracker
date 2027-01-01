@@ -6,7 +6,7 @@ Plot is a light-first personal life OS built with Next.js App Router, TypeScript
 
 | Section | What lives there |
 | --- | --- |
-| **Day** | Greeting and week strip, seven monthly KPIs, focus card, water/mood/energy/supplement trackers, hourly plan timeline, tasks with filters, and a three-prompt daily reflection. |
+| **Day** | Greeting (inline-editable display name) and week strip, seven monthly KPIs, focus card, water/mood/energy/supplement trackers, hourly plan timeline, tasks with filters, and a three-prompt daily reflection. |
 | **Habits** | Canvas koi pond, quick-add habit with a gooey plus reveal, streak cards with check-draw, pause/resume, favourite stars, free rest passes, 7-day matrix and a 365-day pixel year. |
 | **Calendar** | Month grid with highlights, a countdown side panel, selected-day detail, add-event form and completion toggles. |
 | **Timer** | Pomodoro focus, countdown, stopwatch and workout intervals sharing one clock; floating drawer, immersive fullscreen, Web Audio completion sounds and Orbit Clock/Week charts. |
@@ -48,6 +48,7 @@ A floating pill navigation with a measured sliding indicator connects every room
 - If `rest_passes`, `daily_checkins` or `planner_events` are missing, those features fall back to per-user local storage instead of failing. Rest passes and planner events sync to Supabase as soon as the tables exist; daily check-ins are mirrored to `daily_checkins` when available and always live in the workspace document.
 - When Supabase environment variables are missing, `/` runs in local mode automatically with a blank workspace kept in this browser (under its own `local` storage key, separate from preview). When they are present, unauthenticated visitors are redirected to `/login`, except for the explicit `/?preview=1` preview route, which is the only place sample data appears.
 - Older builds autosaved preview rows into some accounts. On load, Plot strips known sample ids (fixed `task-1`, `tx-3`, `r-morning-s1`, `blk-<date>-…` ids) from saved workspaces and keeps everything a user actually created; the signed-in name comes from Supabase auth metadata or the email prefix, never from sample data.
+- **Display name** — click the name in the Day greeting (or use **Theme Studio → Profile · Display name**) to set how Plot addresses you. It is saved as `profile.name` with `profile.nameIsCustom: true` inside the workspace (`plot_workspaces` in the cloud, `localStorage` in local/preview mode) and mirrored to Supabase auth `user_metadata.display_name` when signed in. Greeting precedence: saved custom name → auth `display_name` / `full_name` → tidied email prefix → no name (`Good morning.`). Saving an empty name is remembered and drops the name from the greeting.
 
 ## Scripts
 
@@ -70,7 +71,7 @@ components/
   PlotApp.tsx                   shell, tab routing and workspace handlers
   plot/                         boot, core Supabase state and workspace store hooks
   FloatingNav.tsx               floating pill nav with sliding indicator
-  ThemeStudio.tsx               palettes, dark room, custom colours
+  ThemeStudio.tsx               profile display name, palettes, dark room, custom colours
   KoiPondBanner.tsx             canvas koi pond
   AuthShell.tsx                 shared sign-in/sign-up layout
   ui.tsx, interactions.tsx      shared UI and micro-interaction primitives
@@ -78,7 +79,7 @@ components/
   views/                        Day, Habits, Calendar, Timer, Goals, Money, Vision, Routines
 lib/
   types.ts, dates.ts, defaults.ts, demo-core.ts
-  theme.ts, workspace.ts, habit-stats.ts, insights.ts
+  theme.ts, workspace.ts, display-name.ts, habit-stats.ts, insights.ts
   day-ops.ts, goal-ops.ts, money-ops.ts, routine-ops.ts
   streaks.ts, supabase/client.ts, supabase/server.ts
 supabase/
