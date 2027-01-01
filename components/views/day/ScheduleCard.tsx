@@ -133,6 +133,11 @@ export function ScheduleCard({
                 <span className="h-px flex-1" style={{ background: "color-mix(in srgb, var(--accent) 55%, transparent)" }} />
               </div>
             ) : null}
+            {blocks.length === 0 && !adding ? (
+              <div className="pointer-events-none absolute inset-x-0 top-[36%] flex justify-center px-2">
+                <p className="rounded-full border border-dashed border-line bg-surface/90 px-3.5 py-1.5 text-center text-[11.5px] font-medium text-muted">Nothing scheduled yet — use “+ Block” to shape the day.</p>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

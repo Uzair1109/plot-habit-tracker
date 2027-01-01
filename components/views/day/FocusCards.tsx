@@ -42,7 +42,7 @@ export function FocusCard({
             <span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--on-accent)", animation: "pulseSoft 2.4s ease-in-out infinite" }} />
             Today&apos;s focus
           </span>
-          <span className="nums text-[11.5px] font-semibold opacity-75">01 / {String(Math.max(top.length, 1)).padStart(2, "0")}</span>
+          {focus ? <span className="nums text-[11.5px] font-semibold opacity-75">01 / {String(top.length).padStart(2, "0")}</span> : null}
         </div>
 
         {focus ? (

@@ -77,7 +77,7 @@ export function TasksCard({
 
       <div className="mt-4 flex-1 space-y-4">
         {filtered.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[12.5px] font-medium text-muted">Nothing here. A little breathing room is allowed.</p>
+          <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[12.5px] font-medium text-muted">{workspace.tasks.length === 0 ? "No tasks yet. Add a reminder above and it will wait for you here." : "Nothing here. A little breathing room is allowed."}</p>
         ) : (
           groups.filter((g) => g.items.length > 0).map((group) => (
             <div key={group.label}>

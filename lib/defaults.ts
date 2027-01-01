@@ -1,10 +1,60 @@
-import { addDays, getLocalDateStr, getWeekDays, monthKey, shiftMonthKey, toDateStr, uid } from "./dates";
+import { addDays, getLocalDateStr, getWeekDays, monthKey, shiftMonthKey, toDateStr } from "./dates";
 import type {
-  DailyTracker, Goal, TimeBlock, TaskItem, Transaction, WorkspaceData,
+  DailyTracker, Goal, Routine, TimeBlock, TaskItem, TimerSettings, Transaction, WorkspaceData,
 } from "./types";
 
 export function emptyDaily(): DailyTracker {
   return { water: 0, mood: null, energy: null, supplements: [], reflection: { wentWell: "", couldBeBetter: "", learned: "" } };
+}
+
+export const DEFAULT_TIMER: TimerSettings = {
+  workMin: 25, restMin: 5, longRestMin: 15, rounds: 4, longEvery: 4, countdownMin: 10,
+  workoutWorkSec: 40, workoutRestSec: 20, workoutRounds: 8, sound: "chime", autoStartBreaks: true, autoStartWork: false,
+};
+
+/** Ids that only ever belong to the preview seed. Anything a real user creates uses `uid()`. */
+export const SEED_IDS = {
+  tasks: Array.from({ length: 9 }, (_, i) => `task-${i + 1}`),
+  goals: Array.from({ length: 6 }, (_, i) => `goal-${i + 1}`),
+  transactions: Array.from({ length: 10 }, (_, i) => `tx-${i + 1}`),
+  weights: Array.from({ length: 8 }, (_, i) => `weight-${i + 1}`),
+  prs: Array.from({ length: 4 }, (_, i) => `pr-${i + 1}`),
+  vision: ["vision-1", "vision-2", "vision-3", "vision-4", "vision-5", "vision-6", "vision-7", "vision-8", "vision-9", "vision-q1", "vision-q2", "vision-q3"],
+  habits: ["h1", "h2", "h3", "h4", "h5", "h6"],
+  events: Array.from({ length: 8 }, (_, i) => `ev-${i + 1}`),
+  routineIds: ["r-morning", "r-evening", "r-hair", "r-sup-am", "r-sup-pm"],
+  routineSteps: [
+    "r-morning-s1", "r-morning-s2", "r-morning-s3", "r-morning-s4",
+    "r-evening-s1", "r-evening-s2", "r-evening-s3", "r-evening-s4",
+    "r-hair-s1", "r-hair-s2", "r-hair-s3", "r-hair-s4",
+    "r-sup-am-s1", "r-sup-am-s2", "r-sup-pm-s1", "r-sup-pm-s2",
+  ],
+  dailyMarkers: [
+    "Walked before opening my laptop and protected the first deep-work hour.",
+    "Lunch ran long; I will set a quieter alarm for the afternoon block.",
+    "Small rituals work best when they are easy to begin.",
+    "Finished the studio draft.",
+    "Move earlier.",
+    "Mornings set the tone.",
+  ],
+};
+
+/** A blank account: empty lists, zeroed totals, routine cards with no steps. */
+export function createEmptyWorkspace(): WorkspaceData {
+  const everyDay = [0, 1, 2, 3, 4, 5, 6];
+  const routines: Routine[] = [
+    { id: "r-morning", area: "self-care", title: "Morning skin", subtitle: "Keep it gentle and repeatable", days: everyDay, steps: [] },
+    { id: "r-evening", area: "self-care", title: "Evening skin", subtitle: "Repair while you rest", days: everyDay, steps: [] },
+    { id: "r-hair", area: "self-care", title: "Hair", subtitle: "Wash days, without the fuss", days: [1, 4], steps: [] },
+    { id: "r-sup-am", area: "supplements", title: "Morning supplements", subtitle: "With breakfast", days: everyDay, steps: [] },
+    { id: "r-sup-pm", area: "supplements", title: "Evening supplements", subtitle: "After dinner", days: everyDay, steps: [] },
+  ];
+  return {
+    version: 2,
+    profile: { name: "", intention: "" },
+    tasks: [], blocks: [], daily: {}, goals: [], transactions: [], monthlyBudget: 0, financeHistory: [],
+    routines, routineLog: {}, weights: [], prs: [], timer: { ...DEFAULT_TIMER }, vision: [], habitMeta: {}, monthStats: {},
+  };
 }
 
 function dayInMonth(today: string, wanted: number): string {
@@ -16,6 +66,7 @@ function dayInMonth(today: string, wanted: number): string {
   return toDateStr(d);
 }
 
+/** Preview-only sample workspace for `/?preview=1`. Never hydrated into a real account. */
 export function createSeedWorkspace(): WorkspaceData {
   const today = getLocalDateStr(0);
   const week = getWeekDays(today);
@@ -172,10 +223,7 @@ export function createSeedWorkspace(): WorkspaceData {
     { id: "pr-3", lift: "Deadlift", value: "110 kg", date: addDays(today, -41) },
     { id: "pr-4", lift: "5K run", value: "27:40", date: addDays(today, -12) },
   ];
-  const timer: WorkspaceData["timer"] = {
-    workMin: 25, restMin: 5, longRestMin: 15, rounds: 4, longEvery: 4, countdownMin: 10,
-    workoutWorkSec: 40, workoutRestSec: 20, workoutRounds: 8, sound: "chime", autoStartBreaks: true, autoStartWork: false,
-  };
+  const timer: WorkspaceData["timer"] = { ...DEFAULT_TIMER };
   const habitMeta: WorkspaceData["habitMeta"] = {
     h1: { category: "Fitness", paused: false, favorite: true },
     h2: { category: "Learning", paused: false },

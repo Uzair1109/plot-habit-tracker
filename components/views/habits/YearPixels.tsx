@@ -30,13 +30,17 @@ export function YearPixels({
       const date = addDays(todayStr, -i);
       const value = pixelValue(category, date, ctx);
       const level = pixelLevel(value);
-      let detail = `${Math.round(value * 100)}% ${category === "all" ? "overall activity" : category}`;
-      if (category === "habits") detail = `${logs.filter((l) => l.completed_date === date).length} of ${habitStats.length} habits completed`;
+      let detail = value > 0 ? `${Math.round(value * 100)}% ${category === "all" ? "overall activity" : category}` : "Nothing logged";
+      if (category === "habits") {
+        detail = habitStats.length === 0 ? "No habits yet"
+          : value > 0 ? `${logs.filter((l) => l.completed_date === date).length} of ${habitStats.length} habits completed`
+          : "No habits completed";
+      }
       if (category === "spending") {
         const spent = workspace.transactions.filter((t) => t.type === "expense" && t.date === date).reduce((s, t) => s + t.amount, 0);
         detail = spent > 0 ? `${formatCurrency(spent)} spent` : "A no-spend day";
       }
-      if (category === "mood") detail = workspace.daily[date]?.mood ? `Mood: ${workspace.daily[date].mood}` : `Mood index ${Math.round(value * 100)}%`;
+      if (category === "mood") detail = workspace.daily[date]?.mood ? `Mood: ${workspace.daily[date].mood}` : "No mood logged";
       out.push({ date, level, value, detail });
     }
     return out;

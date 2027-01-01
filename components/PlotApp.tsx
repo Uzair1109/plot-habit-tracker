@@ -27,7 +27,7 @@ import FloatingNav from "./FloatingNav";
 import ThemeStudio from "./ThemeStudio";
 import { ConfettiOverlay, DashboardSkeleton, ToastHost } from "./interactions";
 import { Icon } from "./icons";
-import { usePlotBoot } from "./plot/usePlotBoot";
+import { usePlotBoot, type BootMode } from "./plot/usePlotBoot";
 import { usePlotCore } from "./plot/usePlotCore";
 import { usePlotWorkspace } from "./plot/usePlotWorkspace";
 import CalendarView from "./views/CalendarView";
@@ -46,7 +46,7 @@ export default function PlotApp() {
   const todayStr = useMemo(() => getLocalDateStr(0), []);
   const [activeTab, setActiveTab] = useState<PlotTab>("day");
   const [themeOpen, setThemeOpen] = useState(false);
-  const [isLocal, setIsLocal] = useState(false);
+  const [bootMode, setBootMode] = useState<BootMode | null>(null);
 
   const supabaseRef = useRef<SupabaseClient | null>(null);
   const localModeRef = useRef(true);
@@ -60,7 +60,7 @@ export default function PlotApp() {
   const core = usePlotCore(notify, setErrorMsg);
 
   const loading = usePlotBoot({
-    core, configure, hydrateWorkspace, replace: (href) => router.replace(href), setErrorMsg,
+    core, configure, hydrateWorkspace, replace: (href) => router.replace(href), setErrorMsg, setMode: setBootMode,
     refs: { supabaseRef, localModeRef, userIdRef, checkinTableRef },
   });
 
@@ -213,13 +213,17 @@ export default function PlotApp() {
       />
 
       <main className="mx-auto w-full max-w-[1320px] px-3 pb-8 pt-6 sm:px-5 sm:pt-8 lg:px-7">
-        {isLocal ? (
+        {bootMode === "preview" || bootMode === "local" ? (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-full border border-line bg-surface/80 px-4 py-2 text-[11.5px] font-medium text-muted shadow-[var(--shadow-card)] backdrop-blur-sm">
             <span className="inline-flex items-center gap-2">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-              Local preview · sample data is editable and saved in this browser.
+              {bootMode === "preview"
+                ? "Local preview · sample data is editable and saved in this browser."
+                : "Local mode · saved in this browser. Connect Supabase to sync across devices."}
             </span>
-            <Link href="/login" className="link-arrow"><span>Sign in to sync</span><Icon name="arrowRight" className="h-3.5 w-3.5" /></Link>
+            {bootMode === "preview" ? (
+              <Link href="/login" className="link-arrow"><span>Sign in to sync</span><Icon name="arrowRight" className="h-3.5 w-3.5" /></Link>
+            ) : null}
           </div>
         ) : null}
 

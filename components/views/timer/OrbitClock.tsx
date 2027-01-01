@@ -52,8 +52,9 @@ export function OrbitClock({ workspace, todayStr }: { workspace: WorkspaceData; 
     if (current) return { label: "In session", title: current.title, mins: current.end - nowMin };
     const next = planned.find((b) => b.start > nowMin);
     if (next) return { label: "Next up", title: next.title, mins: next.start - nowMin };
+    if (planned.length === 0 && actual.length === 0) return { label: "Today", title: "Nothing on the orbit yet", mins: 0 };
     return { label: "Day complete", title: "Tomorrow is a new page", mins: 0 };
-  }, [nowMin, planned]);
+  }, [actual.length, nowMin, planned]);
 
   return (
     <Panel className="p-5 sm:p-6">
@@ -62,7 +63,8 @@ export function OrbitClock({ workspace, todayStr }: { workspace: WorkspaceData; 
 
       <div className="mt-4 grid grid-cols-1 items-center gap-5 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:gap-8">
         <div className="relative mx-auto aspect-square w-full max-w-[340px]">
-          <svg viewBox="0 0 320 320" className="h-full w-full" role="img" aria-label={`Today's 24-hour orbit: ${planned.length} planned blocks and ${actual.length} actual blocks`}>
+          {/* Padded viewBox (still square, centre stays at 160,160) so 12a/12p/6a/6p labels never clip. */}
+          <svg viewBox="-14 -14 348 348" className="h-full w-full" role="img" aria-label={`Today's 24-hour orbit: ${planned.length} planned blocks and ${actual.length} actual blocks`}>
             <circle cx={CX} cy={CY} r={R_PLAN} fill="none" stroke="var(--recessed)" strokeWidth={view === "layers" ? 13 : 16} />
             {view === "layers" ? <circle cx={CX} cy={CY} r={R_ACT_LAYERS} fill="none" stroke="var(--recessed)" strokeWidth={11} /> : null}
             {[0, 6, 12, 18].map((hour) => {

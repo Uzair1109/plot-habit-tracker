@@ -90,7 +90,7 @@ export function SearchField({
     <div className={cx("relative", className)}>
       <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
       <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={ariaLabel}
-        style={{ paddingTop: 8, paddingBottom: 8 }} className={cx("field w-full pl-9 pr-9", dissolving && "dissolve")} />
+        style={{ paddingTop: 8, paddingBottom: 8 }} className={cx("field field-icon w-full", dissolving && "dissolve")} />
       {value ? (
         <button type="button" onClick={clear} aria-label="Clear search" className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink">
           <Icon name="x" className="h-3.5 w-3.5" />

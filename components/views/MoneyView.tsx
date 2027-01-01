@@ -98,7 +98,7 @@ export default function MoneyView({
               <label className="block"><span className="field-label">Amount (₹)</span>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-serif text-[1.1rem] text-muted">₹</span>
-                  <input type="number" inputMode="numeric" min={1} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="field nums pl-8 font-serif !text-[1.25rem] tracking-[-0.02em]" aria-invalid={!amount.trim() || Number(amount) <= 0} />
+                  <input type="number" inputMode="numeric" min={1} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="field field-prefix nums font-serif !text-[1.25rem] tracking-[-0.02em]" aria-invalid={!amount.trim() || Number(amount) <= 0} />
                 </div>
               </label>
               <label className="block"><span className="field-label">Date</span>

@@ -1,16 +1,43 @@
 "use client";
 
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { createDemoCore } from "@/lib/demo-core";
-import { createSeedWorkspace, emptyDaily } from "@/lib/defaults";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { createDemoCore, type DemoCore } from "@/lib/demo-core";
+import { createEmptyWorkspace, createSeedWorkspace, emptyDaily } from "@/lib/defaults";
 import { getLocalDateStr } from "@/lib/dates";
 import { createOptionalClient } from "@/lib/supabase/client";
 import type {
   DailyCheckinRow, HabitLogRow, HabitRow, MoodOption, PlannerEventRow, RestPassRow, WorkspaceData,
 } from "@/lib/types";
-import { loadFallback, loadLocalCore, loadLocalWorkspace, loadWorkspace } from "@/lib/workspace";
+import { loadFallback, loadLocalCore, loadLocalWorkspace, loadWorkspace, stripSeedEvents } from "@/lib/workspace";
 import type { PlotCore } from "./usePlotCore";
+
+/** `preview` is the explicit demo, `local` is a real blank workspace saved in this browser, `cloud` is Supabase. */
+export type BootMode = "preview" | "local" | "cloud";
+
+const EMPTY_CORE: DemoCore = { habits: [], logs: [], restPasses: [], events: [], checkin: null };
+
+function tidyName(value: string): string {
+  return value
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .slice(0, 3)
+    .join(" ")
+    .slice(0, 40);
+}
+
+/** The signed-in user's real name: auth metadata first, then a tidied email prefix, else empty. */
+export function displayNameFromUser(user: Pick<User, "email" | "user_metadata">): string {
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  for (const key of ["full_name", "name", "display_name", "preferred_name", "user_name"]) {
+    const value = meta[key];
+    if (typeof value === "string" && value.trim()) return tidyName(value);
+  }
+  const prefix = (user.email ?? "").split("@")[0]?.split("+")[0] ?? "";
+  return tidyName(prefix.replace(/[._-]+/g, " "));
+}
 
 interface BootRefs {
   supabaseRef: MutableRefObject<SupabaseClient | null>;
@@ -24,6 +51,7 @@ interface BootArgs {
   hydrateWorkspace: (data: WorkspaceData) => void;
   replace: (href: string) => void;
   setErrorMsg: (message: string | null) => void;
+  setMode: (mode: BootMode) => void;
   refs: BootRefs;
 }
 
@@ -37,21 +65,39 @@ export function usePlotBoot(args: BootArgs): boolean {
     if (bootedRef.current) return;
     bootedRef.current = true;
     const boot = async () => {
-      const { core, configure, hydrateWorkspace, replace, setErrorMsg, refs } = argsRef.current;
+      const { core, configure, hydrateWorkspace, replace, setErrorMsg, setMode, refs } = argsRef.current;
       const preview = new URLSearchParams(window.location.search).get("preview") === "1";
       const client = preview ? null : createOptionalClient();
       refs.supabaseRef.current = client;
 
-      if (!client) {
+      if (preview) {
+        // Explicit demo only: sample habits, logs, calendar and workspace, editable in this browser.
         const userId = "preview";
         refs.userIdRef.current = userId;
         refs.localModeRef.current = true;
         refs.checkinTableRef.current = false;
         const demoCore = loadLocalCore(userId) ?? createDemoCore();
-        const seedWorkspace = loadLocalWorkspace(userId) ?? createSeedWorkspace();
+        const previewWorkspace = loadLocalWorkspace(userId, { demo: true }) ?? createSeedWorkspace();
         core.hydrate(demoCore, { supabase: null, userId, localMode: true, passesTable: true, eventsTable: true });
         configure({ supabase: null, userId, cloudWorkspace: false });
-        hydrateWorkspace(seedWorkspace);
+        hydrateWorkspace(previewWorkspace);
+        setMode("preview");
+        setLoading(false);
+        return;
+      }
+
+      if (!client) {
+        // No Supabase configured: a real, blank workspace kept on this device (no sample data).
+        const userId = "local";
+        refs.userIdRef.current = userId;
+        refs.localModeRef.current = true;
+        refs.checkinTableRef.current = false;
+        const localCore = loadLocalCore(userId) ?? EMPTY_CORE;
+        const localWorkspace = loadLocalWorkspace(userId) ?? createEmptyWorkspace();
+        core.hydrate(localCore, { supabase: null, userId, localMode: true, passesTable: true, eventsTable: true });
+        configure({ supabase: null, userId, cloudWorkspace: false });
+        hydrateWorkspace(localWorkspace);
+        setMode("local");
         setLoading(false);
         return;
       }
@@ -98,9 +144,11 @@ export function usePlotBoot(args: BootArgs): boolean {
             },
           };
         }
+        // Greet people by their own name, never a placeholder from the sample data.
+        workspaceData = { ...workspaceData, profile: { ...workspaceData.profile, name: displayNameFromUser(user) } };
 
-        const demo = createDemoCore();
-        const fallbackEvents = loadFallback<PlannerEventRow[]>(`events:${userId}`, demo.events);
+        // Devices that had no planner table yet stored a local fallback; never seed it with demo events.
+        const fallbackEvents = stripSeedEvents(loadFallback<PlannerEventRow[]>(`events:${userId}`, []));
         const fallbackPasses = loadFallback<RestPassRow[]>(`passes:${userId}`, []);
         const events = eventsRes.data ? (eventsRes.data as PlannerEventRow[]) : fallbackEvents;
         const restPasses = passesRes.data ? (passesRes.data as RestPassRow[]) : fallbackPasses;
@@ -111,8 +159,9 @@ export function usePlotBoot(args: BootArgs): boolean {
           { habits, logs, restPasses, events, checkin: legacyCheckin },
           { supabase: client, userId, localMode: false, passesTable, eventsTable },
         );
-        configure({ supabase: client, userId, cloudWorkspace: loaded.source === "supabase" });
+        configure({ supabase: client, userId, cloudWorkspace: loaded.cloudReady });
         hydrateWorkspace(workspaceData);
+        setMode("cloud");
         setLoading(false);
       } catch {
         replace("/login");

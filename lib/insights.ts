@@ -1,4 +1,3 @@
-import { hashUnit } from "./dates";
 import type { DailyTracker, HabitLogRow, MoodOption, TimeBlock, Transaction } from "./types";
 
 export type PixelCategory = "all" | "mood" | "habits" | "fitness" | "learning" | "spending";
@@ -26,12 +25,13 @@ export function pixelValue(
   const dayBlocks = ctx.blocks.filter((b) => b.date === date && b.kind === "actual");
   const fitnessMins = dayBlocks.filter((b) => b.category === "fitness" || b.category === "self-care").reduce((s, b) => s + (b.end - b.start), 0);
   const learningMins = dayBlocks.filter((b) => b.category === "learning").reduce((s, b) => s + (b.end - b.start), 0);
-  const fitness = fitnessMins > 0 ? clamp01(fitnessMins / 90) : clamp01((hashUnit(`fit:${date}`) - 0.25) * 1.15);
-  const learning = learningMins > 0 ? clamp01(learningMins / 90) : clamp01((hashUnit(`learn:${date}`) - 0.2) * 0.95);
-  const moodLabel = ctx.daily[date]?.mood;
-  const mood = moodLabel ? (["Low", "Okay", "Good", "Great"].indexOf(moodLabel) + 1) / 4 : clamp01(0.25 + hashUnit(`mood:${date}`) * 0.65);
+  // Every category is measured from real entries only; days without data stay blank.
+  const fitness = fitnessMins > 0 ? clamp01(fitnessMins / 90) : 0;
+  const learning = learningMins > 0 ? clamp01(learningMins / 90) : 0;
+  const moodLabel = normalizeMood(ctx.daily[date]?.mood);
+  const mood = moodLabel ? (["Low", "Okay", "Good", "Great"].indexOf(moodLabel) + 1) / 4 : 0;
   const spent = ctx.transactions.filter((t) => t.type === "expense" && t.date === date).reduce((s, t) => s + t.amount, 0);
-  const spending = spent > 0 ? clamp01(spent / 2500) : hashUnit(`spend:${date}`) > 0.58 ? clamp01((hashUnit(`spendv:${date}`) - 0.45) * 1.4) : 0;
+  const spending = spent > 0 ? clamp01(spent / 2500) : 0;
   if (category === "habits") return habit;
   if (category === "mood") return mood;
   if (category === "fitness") return fitness;

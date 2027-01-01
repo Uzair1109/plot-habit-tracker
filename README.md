@@ -27,7 +27,7 @@ A floating pill navigation with a measured sliding indicator connects every room
    npm run dev
    ```
 
-3. Open `http://localhost:3000/?preview=1` for the **local preview** — no Supabase project or account required. Sample data is editable and saved in this browser's `localStorage`.
+3. Open `http://localhost:3000/?preview=1` for the **local preview** — no Supabase project or account required. Sample data is editable and saved in this browser's `localStorage`. Every other route starts empty: real accounts (and the no-Supabase local mode on `/`) never see sample tasks, habits, money, goals or greetings.
 4. To use cloud sync, create a Supabase project and continue below.
 
 ## Supabase setup
@@ -46,7 +46,8 @@ A floating pill navigation with a measured sliding indicator connects every room
 - `plot_workspaces` stores tasks, time blocks, goals, transactions, budget, finance history, routines, routine logs, weights, PRs, timer settings, vision cards, habit metadata, monthly stats and daily trackers.
 - If `plot_workspaces` has not been migrated yet, Plot automatically keeps the workspace in `localStorage` under the signed-in user's id.
 - If `rest_passes`, `daily_checkins` or `planner_events` are missing, those features fall back to per-user local storage instead of failing. Rest passes and planner events sync to Supabase as soon as the tables exist; daily check-ins are mirrored to `daily_checkins` when available and always live in the workspace document.
-- When Supabase environment variables are missing, `/` runs in local mode automatically. When they are present, unauthenticated visitors are redirected to `/login`, except for the explicit `/?preview=1` preview route.
+- When Supabase environment variables are missing, `/` runs in local mode automatically with a blank workspace kept in this browser (under its own `local` storage key, separate from preview). When they are present, unauthenticated visitors are redirected to `/login`, except for the explicit `/?preview=1` preview route, which is the only place sample data appears.
+- Older builds autosaved preview rows into some accounts. On load, Plot strips known sample ids (fixed `task-1`, `tx-3`, `r-morning-s1`, `blk-<date>-…` ids) from saved workspaces and keeps everything a user actually created; the signed-in name comes from Supabase auth metadata or the email prefix, never from sample data.
 
 ## Scripts
 

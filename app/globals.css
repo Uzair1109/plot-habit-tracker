@@ -145,6 +145,9 @@ img { max-width: 100%; display: block; }
 .field::placeholder { color: color-mix(in srgb, var(--muted) 80%, transparent); }
 .field:hover { border-color: var(--line-strong); }
 .field:focus { border-color: var(--accent); background: color-mix(in srgb, var(--surface) 52%, var(--recessed)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+/* Unlayered modifiers: `.field` sets shorthand padding above, so these must come after it to win. */
+.field-prefix { padding-left: 2.25rem; }
+.field-icon { padding-left: 2.35rem; padding-right: 2.35rem; }
 .field-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: .38rem; }
 textarea.field { resize: vertical; min-height: 82px; }
 

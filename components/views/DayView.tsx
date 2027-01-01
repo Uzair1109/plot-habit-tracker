@@ -6,7 +6,6 @@ import {
   addDays, formatCurrency, formatLongDate, getWeekDays, monthKey, shiftMonthKey,
 } from "@/lib/dates";
 import { emptyDaily } from "@/lib/defaults";
-import { AvatarStack } from "../interactions";
 import { Icon } from "../icons";
 import { PageHeading, Panel, PopNumber } from "../ui";
 import { CategoryCard, FocusCard } from "./day/FocusCards";
@@ -15,7 +14,7 @@ import { TrackersCard } from "./day/TrackersCard";
 import { TasksCard } from "./day/TasksCard";
 import { ReflectionCard } from "./day/ReflectionCard";
 
-interface Kpi { label: string; value: string; delta: string; up: boolean; }
+interface Kpi { label: string; value: string; delta: { text: string; up: boolean } | null; note: string; }
 
 function pctDelta(current: number, previous: number): { text: string; up: boolean } {
   if (previous === 0) return { text: current === 0 ? "0%" : current > 0 ? "+100%" : "−100%", up: current >= 0 };
@@ -55,7 +54,8 @@ export default function DayView({
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const name = workspace.profile.name.trim() || "friend";
+  const name = workspace.profile.name.trim();
+  const greetingTitle = name ? `${greeting}, ${name}.` : `${greeting}.`;
 
   const kpis = useMemo<Kpi[]>(() => {
     const thisMonth = monthKey(todayStr), prevMonth = shiftMonthKey(thisMonth, -1);
@@ -65,18 +65,14 @@ export default function DayView({
     const todayDoneHabits = habitStats.filter((h) => h.completedToday).length;
     const todayDoneTasks = workspace.tasks.filter((t) => t.completed && t.completedAt === todayStr).length;
     const todayWins = todayDoneHabits + todayDoneTasks + tracker.water + (workspace.routineLog[todayStr]?.length ?? 0);
-    const baseline = Math.max(1, Math.round(totalHabits * 0.55 + 4 + 3));
-    const todayDelta = pctDelta(todayWins, baseline);
 
     const doneMonth = workspace.tasks.filter((t) => t.completed && (t.completedAt ?? t.dueDate).startsWith(thisMonth)).length;
     const donePrev = workspace.tasks.filter((t) => t.completed && (t.completedAt ?? t.dueDate).startsWith(prevMonth)).length;
-    const taskDelta = pctDelta(doneMonth, donePrev);
 
     const monthLogs = logs.filter((l) => monthKey(l.completed_date) === thisMonth).length;
     const prevLogs = logs.filter((l) => monthKey(l.completed_date) === prevMonth).length;
     const consistency = totalHabits * daysElapsed > 0 ? Math.min(100, Math.round((monthLogs / (totalHabits * daysElapsed)) * 100)) : 0;
     const prevConsistency = totalHabits > 0 ? Math.min(100, Math.round((prevLogs / (totalHabits * daysInMonthKey(prevMonth))) * 100)) : 0;
-    const habitDelta = pctDelta(consistency, prevConsistency);
 
     const stats = workspace.monthStats[thisMonth] ?? { workouts: 0, learningHours: 0, booksFinished: 0 };
     const prevStats = workspace.monthStats[prevMonth] ?? { workouts: 0, learningHours: 0, booksFinished: 0 };
@@ -86,23 +82,24 @@ export default function DayView({
     const net = income - spent;
     const prevRow = workspace.financeHistory.find((r) => r.month === prevMonth);
     const prevNet = prevRow ? prevRow.income - prevRow.spent : 0;
-    const moneyDelta = pctDelta(net, prevNet);
     const signed = (n: number, unit = "") => `${n >= 0 ? "+" : "−"}${Math.abs(n)}${unit}`;
+    const up = (current: number, previous: number) => ({ up: current >= previous });
 
+    // A comparison only appears when the previous period holds real data to compare against.
     return [
-      { label: "Today", value: String(todayWins), delta: `${todayDelta.text}`, up: todayDelta.up },
-      { label: "Tasks done", value: String(doneMonth), delta: taskDelta.text, up: taskDelta.up },
-      { label: "Habit consistency", value: `${consistency}%`, delta: habitDelta.text, up: habitDelta.up },
-      { label: "Workouts", value: String(stats.workouts), delta: signed(stats.workouts - prevStats.workouts), up: stats.workouts >= prevStats.workouts },
-      { label: "Net saved", value: formatCurrency(net, true), delta: moneyDelta.text, up: moneyDelta.up },
-      { label: "Learning hours", value: `${stats.learningHours}`, delta: signed(Number((stats.learningHours - prevStats.learningHours).toFixed(1)), "h"), up: stats.learningHours >= prevStats.learningHours },
-      { label: "Books finished", value: String(stats.booksFinished), delta: signed(stats.booksFinished - prevStats.booksFinished), up: stats.booksFinished >= prevStats.booksFinished },
+      { label: "Today", value: String(todayWins), delta: null, note: "so far today" },
+      { label: "Tasks done", value: String(doneMonth), delta: donePrev > 0 ? pctDelta(doneMonth, donePrev) : null, note: "this month" },
+      { label: "Habit consistency", value: `${consistency}%`, delta: totalHabits > 0 && prevLogs > 0 ? pctDelta(consistency, prevConsistency) : null, note: "this month" },
+      { label: "Workouts", value: String(stats.workouts), delta: prevStats.workouts > 0 ? { text: signed(stats.workouts - prevStats.workouts), ...up(stats.workouts, prevStats.workouts) } : null, note: "this month" },
+      { label: "Net saved", value: formatCurrency(net, true), delta: prevRow ? pctDelta(net, prevNet) : null, note: "this month" },
+      { label: "Learning hours", value: `${stats.learningHours}`, delta: prevStats.learningHours > 0 ? { text: signed(Number((stats.learningHours - prevStats.learningHours).toFixed(1)), "h"), ...up(stats.learningHours, prevStats.learningHours) } : null, note: "this month" },
+      { label: "Books finished", value: String(stats.booksFinished), delta: prevStats.booksFinished > 0 ? { text: signed(stats.booksFinished - prevStats.booksFinished), ...up(stats.booksFinished, prevStats.booksFinished) } : null, note: "this month" },
     ];
   }, [habitStats, logs, todayStr, tracker.water, workspace]);
 
   return (
     <div className="animate-plot-in">
-      <PageHeading kicker={formatLongDate(todayStr)} title={`${greeting}, ${name}.`} description={workspace.profile.intention} actions={<AvatarStack />} />
+      <PageHeading kicker={formatLongDate(todayStr)} title={greetingTitle} description={workspace.profile.intention || undefined} />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full border border-line bg-surface p-1.5 shadow-[var(--shadow-card)]">
@@ -134,10 +131,16 @@ export default function DayView({
             <div key={kpi.label} className={`min-w-0 bg-surface p-3.5 sm:p-4 ${i === 6 ? "col-span-2 sm:col-span-2 xl:col-span-1" : ""}`}>
               <p className="truncate text-[10.5px] font-semibold uppercase tracking-[0.11em] text-muted">{kpi.label}</p>
               <p className="mt-1.5 font-serif text-[1.55rem] leading-none tracking-[-0.035em] text-ink"><PopNumber value={kpi.value} /></p>
-              <p className={`mt-2 flex items-center gap-1 whitespace-nowrap text-[10.5px] font-semibold ${kpi.up ? "text-accent" : "text-muted"}`}>
-                <Icon name={kpi.up ? "trendUp" : "trendDown"} className="h-3.5 w-3.5 shrink-0" />
-                <span className="nums">{kpi.delta}</span><span className="font-medium text-muted">vs last month</span>
-              </p>
+              {kpi.delta ? (
+                <p className={`mt-2 flex items-center gap-1 whitespace-nowrap text-[10.5px] font-semibold ${kpi.delta.up ? "text-accent" : "text-muted"}`}>
+                  <Icon name={kpi.delta.up ? "trendUp" : "trendDown"} className="h-3.5 w-3.5 shrink-0" />
+                  <span className="nums">{kpi.delta.text}</span><span className="font-medium text-muted">vs last month</span>
+                </p>
+              ) : (
+                <p className="mt-2 flex items-center gap-1 whitespace-nowrap text-[10.5px] font-medium text-muted">
+                  <span className="h-1 w-1 rounded-full bg-line-strong" />{kpi.note}
+                </p>
+              )}
             </div>
           ))}
         </div>

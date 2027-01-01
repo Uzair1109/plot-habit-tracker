@@ -122,8 +122,11 @@ export default function VisionView({
       {filtered.length === 0 ? (
         <Panel className="p-8 text-center">
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent"><Icon name="image" className="h-5 w-5" /></span>
-          <h2 className="mt-3 font-serif text-[1.5rem] tracking-[-0.02em] text-ink">This part of the wall is still blank.</h2>
-          <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted">Add an image or a quote here, or switch back to Everything to see the full board.</p>
+          <h2 className="mt-3 font-serif text-[1.5rem] tracking-[-0.02em] text-ink">{vision.length === 0 ? "Add your first card or quote" : "This part of the wall is still blank."}</h2>
+          <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted">{vision.length === 0 ? "Pin an image that pulls you forward, or a line worth keeping — it will live here on your wall." : "Nothing in this category yet. Switch back to Everything to see the full board."}</p>
+          {vision.length === 0 && !open ? (
+            <button type="button" onClick={() => setOpen(true)} className="btn btn-primary mx-auto mt-4"><Icon name="plus" className="h-4 w-4" />Add a card</button>
+          ) : null}
         </Panel>
       ) : (
         <div className="columns-1 gap-4 sm:columns-2 xl:columns-3 2xl:columns-4">
